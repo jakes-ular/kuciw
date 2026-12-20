@@ -39,6 +39,7 @@ function loadConfig() {
         giveawaySettings: { rollCmd: '!roll', rerollCmd: '!rel', menuCmd: '!d', allowedRoleIds: [] },
         submissions: [],
         tradingItems: [],
+        tradingPosts: [],
         ...parsed,
         giveaways,
       };
@@ -74,6 +75,9 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+app.get('/trading', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'trading.html'));
 });
 
 // Ring buffer for recent logs and incoming DMs shown in the web panel
@@ -646,6 +650,20 @@ client.on('interactionCreate', async (interaction) => {
       .setColor('#3fb950')
       .setTimestamp();
 
+    if (!botConfig.tradingPosts) botConfig.tradingPosts = [];
+    botConfig.tradingPosts.unshift({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      itemName,
+      offer,
+      robloxNick,
+      discordTag: interaction.user.tag,
+      userId: interaction.user.id,
+      note,
+      createdAt: Date.now(),
+    });
+    if (botConfig.tradingPosts.length > 200) botConfig.tradingPosts.pop();
+    saveConfig(botConfig);
+
     await interaction.channel.send({ embeds: [embed] });
     addLog('TRADING', `${interaction.user.tag} (${robloxNick}) posting trade ${itemName}`);
     return interaction.reply({ content: `Postingan trading **${itemName}** berhasil dikirim!`, ephemeral: true });
@@ -1184,6 +1202,14 @@ app.post('/api/submission/delete', (req, res) => {
   res.json({ ok: true });
 });
 
+// API: Ambil daftar postingan trading untuk web publik
+app.get('/api/trading/posts', (req, res) => {
+  res.json({
+    items: botConfig.tradingItems || [],
+    posts: botConfig.tradingPosts || [],
+  });
+});
+
 // API: Tambah / Hapus item trading
 app.post('/api/trading/items', (req, res) => {
   const { action, name } = req.body;
@@ -1214,7 +1240,8 @@ app.post('/api/panel/trading', async (req, res) => {
       .setDescription(description || 'Klik tombol di bawah ini untuk memilih item dan membuat postingan trading.')
       .setColor('#3fb950');
     const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('btn_open_trading').setLabel('Buat Postingan Trading').setStyle(ButtonStyle.Success)
+      new ButtonBuilder().setCustomId('btn_open_trading').setLabel('Buat Postingan Trading').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setLabel('🌐 Buka Web Trading').setStyle(ButtonStyle.Link).setURL(`${PUBLIC_URL}/trading`)
     );
     await channel.send({ embeds: [embed], components: [row] });
     addLog('PANEL', `Kirim Panel Trading ke #${channel.name}`);

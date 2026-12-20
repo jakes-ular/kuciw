@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trading Hub — Immortal Origin</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f1117; color: #e6edf3; padding: 24px; }
+    .container { max-width: 1000px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 22px; }
+    .filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+    input, select {
+      padding: 10px 12px; border-radius: 8px; border: 1px solid #30363d;
+      background: #161b22; color: #e6edf3; font-size: 14px;
+    }
+    input { flex: 1; min-width: 220px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+    .card {
+      background: #161b22; border: 1px solid #30363d; border-radius: 10px;
+      padding: 16px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .item-title { font-size: 16px; font-weight: 700; color: #3fb950; }
+    .meta { font-size: 12px; color: #8b949e; }
+    .offer-box {
+      background: #0d1117; border: 1px solid #21262d; border-radius: 6px;
+      padding: 8px 10px; font-size: 13px; color: #dbdee1;
+    }
+    .btn-dm {
+      margin-top: auto; display: inline-block; text-align: center; text-decoration: none;
+      background: #5865f2; color: #fff; padding: 8px 12px; border-radius: 6px;
+      font-size: 13px; font-weight: 600;
+    }
+    .btn-dm:hover { background: #4752c4; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🛒 Trading Hub</h1>
+      <span id="countBadge" style="font-size:13px;color:#8b949e;">Memuat...</span>
+    </header>
+
+    <div class="filters">
+      <input type="text" id="searchInput" placeholder="Cari item, penawaran, atau nick Roblox..." oninput="renderPosts()" />
+      <select id="itemFilter" onchange="renderPosts()">
+        <option value="">Semua Item</option>
+      </select>
+    </div>
+
+    <div id="postsGrid" class="grid"></div>
+  </div>
+
+  <script>
+    let allPosts = [];
+
+    async function loadTrading() {
+      try {
+        const res = await fetch('/api/trading/posts');
+        const data = await res.json();
+        allPosts = data.posts || [];
+
+        const sel = document.getElementById('itemFilter');
+        const cur = sel.value;
+        const items = data.items || [];
+        sel.innerHTML = '<option value="">Semua Item</option>' + items.map((i) => `<option value="${i}">${i}</option>`).join('');
+        if (cur) sel.value = cur;
+
+        renderPosts();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function renderPosts() {
+      const q = document.getElementById('searchInput').value.toLowerCase();
+      const itemF = document.getElementById('itemFilter').value;
+      const filtered = allPosts.filter((p) => {
+        if (itemF && p.itemName !== itemF) return false;
+        if (!q) return true;
+        return (
+          p.itemName.toLowerCase().includes(q) ||
+          p.offer.toLowerCase().includes(q) ||
+          p.robloxNick.toLowerCase().includes(q) ||
+          p.discordTag.toLowerCase().includes(q)
+        );
+      });
+
+      document.getElementById('countBadge').textContent = `${filtered.length} penawaran aktif`;
+      const grid = document.getElementById('postsGrid');
+      if (!filtered.length) {
+        grid.innerHTML = '<div style="color:#8b949e;font-size:14px;">Belum ada postingan trading.</div>';
+        return;
+      }
+
+      grid.innerHTML = filtered
+        .map(
+          (p) => `
+          <div class="card">
+            <div class="item-title">🛒 ${p.itemName}</div>
+            <div class="meta">Roblox: <strong>${p.robloxNick}</strong> • Discord: ${p.discordTag}</div>
+            <div class="offer-box"><strong>Penawaran / Dicari:</strong><br/>${p.offer}</div>
+            ${p.note && p.note !== '-' ? `<div class="meta">Catatan: ${p.note}</div>` : ''}
+            <a class="btn-dm" href="https://discord.com/users/${p.userId}" target="_blank">💬 Hubungi di Discord</a>
+          </div>`
+        )
+        .join('');
+    }
+
+    loadTrading();
+    setInterval(loadTrading, 5000);
+  </script>
+</body>
+</html>
