@@ -175,6 +175,24 @@
   </aside>
 
   <main class="main-content">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px;">
+      <div class="card" style="padding:14px 16px;">
+        <div style="font-size:11px;color:#a1a1aa;text-transform:uppercase;letter-spacing:0.5px;">Giveaway Aktif</div>
+        <div id="kpiGiveaways" style="font-size:22px;font-weight:700;margin-top:4px;">0</div>
+      </div>
+      <div class="card" style="padding:14px 16px;">
+        <div style="font-size:11px;color:#a1a1aa;text-transform:uppercase;letter-spacing:0.5px;">DM Belum Dibalas</div>
+        <div id="kpiDm" style="font-size:22px;font-weight:700;margin-top:4px;">0</div>
+      </div>
+      <div class="card" style="padding:14px 16px;">
+        <div style="font-size:11px;color:#a1a1aa;text-transform:uppercase;letter-spacing:0.5px;">Report & Saran Baru</div>
+        <div id="kpiSubs" style="font-size:22px;font-weight:700;margin-top:4px;">0</div>
+      </div>
+      <div class="card" style="padding:14px 16px;">
+        <div style="font-size:11px;color:#a1a1aa;text-transform:uppercase;letter-spacing:0.5px;">Postingan Trading</div>
+        <div id="kpiTrades" style="font-size:22px;font-weight:700;margin-top:4px;">0</div>
+      </div>
+    </div>
     <div id="pagePlain" class="card tab-page active">
       <h2>Kirim Chat Biasa (Tanpa Embed)</h2>
       <label for="plainChannelSelect">Pilih Channel</label>
@@ -1417,6 +1435,10 @@
 
         const adminPostsEl = document.getElementById('adminTradingPostsList');
         const tPosts = data.tradingPosts || [];
+        document.getElementById('kpiGiveaways').textContent = (data.giveaways || []).length;
+        document.getElementById('kpiDm').textContent = (data.dmInbox || []).filter((m) => !m.replied).length;
+        document.getElementById('kpiSubs').textContent = (data.submissions || []).filter((s) => s.status === 'pending').length;
+        document.getElementById('kpiTrades').textContent = tPosts.length;
         adminPostsEl.innerHTML = tPosts.length
           ? tPosts
               .map(
