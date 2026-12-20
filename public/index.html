@@ -153,14 +153,6 @@
       <input type="text" id="plainChannelSearch" placeholder="Cari nama channel..." oninput="filterChannels('plainChannelSearch', 'plainChannelSelect')" style="margin-bottom:6px;" />
       <select id="plainChannelSelect"></select>
 
-      <label for="plainReplySelect">Balas Pesan Tertentu / Pesan Bot Lain (opsional)</label>
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <select id="plainReplySelect" style="margin-bottom:0;flex:1;">
-          <option value="">-- Tidak membalas pesan --</option>
-        </select>
-        <button type="button" class="btn-sec" onclick="loadChannelMessages()">Muat Pesan</button>
-      </div>
-
       <label for="plainMessageInput">Pesan (support markdown Discord & ketik @)</label>
       <div class="fmt-bar">
         <button type="button" class="fmt-btn" onclick="wrapFmt('plainMessageInput','**','**')"><b>B</b></button>
@@ -1139,23 +1131,8 @@
       }
     }
 
-    async function loadChannelMessages() {
-      const channelId = document.getElementById('plainChannelSelect').value;
-      if (!channelId) return;
-      const res = await fetch(`/api/messages?channelId=${encodeURIComponent(channelId)}`);
-      const data = await res.json();
-      const sel = document.getElementById('plainReplySelect');
-      sel.innerHTML = '<option value="">-- Tidak membalas pesan --</option>';
-      if (data.messages) {
-        sel.innerHTML += data.messages
-          .map((m) => `<option value="${m.id}">${m.isBot ? '[BOT] ' : ''}${m.author}: ${m.preview}</option>`)
-          .join('');
-      }
-    }
-
     async function sendPlainMessage() {
       const channelId = document.getElementById('plainChannelSelect').value;
-      const replyToMessageId = document.getElementById('plainReplySelect').value || undefined;
       const content = document.getElementById('plainMessageInput').value.trim();
       const resultEl = document.getElementById('plainResult');
       if (!channelId || (!content && !plainMediaData)) return;
@@ -1165,7 +1142,6 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           channelId,
-          replyToMessageId,
           content,
           embed: plainMediaData
             ? { imageData: plainMediaData, mediaPosition: document.getElementById('plainMediaPos').value }
