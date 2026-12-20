@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discord & Roblox Bot Panel</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f1117; color: #e6edf3; min-height: 100vh; display: flex; }
+    .sidebar {
+      width: 240px; flex-shrink: 0; background: #161b22; border-right: 1px solid #30363d;
+      padding: 20px 14px; display: flex; flex-direction: column; gap: 16px;
+      position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    }
+    .main-content { flex: 1; padding: 24px; max-width: 960px; margin: 0 auto; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 18px; }
+    h1 { margin: 0 0 8px; font-size: 18px; }
+    h2 { margin: 0 0 12px; font-size: 16px; color: #8b949e; }
+    .status { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #f85149; }
+    .dot.online { background: #3fb950; }
+    label { display: block; font-size: 12px; color: #8b949e; margin-bottom: 5px; }
+    input[type="text"], input[type="url"], select, textarea, button {
+      width: 100%; padding: 9px 12px; border-radius: 8px;
+      border: 1px solid #30363d; background: #0d1117; color: #e6edf3; font-size: 14px;
+      margin-bottom: 12px;
+    }
+    input[type="color"] {
+      width: 56px; height: 36px; padding: 2px; border-radius: 6px;
+      border: 1px solid #30363d; background: #0d1117; cursor: pointer;
+    }
+    textarea { resize: vertical; min-height: 90px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .color-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .preset-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .btn-sec {
+      width: auto; padding: 6px 12px; font-size: 12px; background: #21262d;
+      border: 1px solid #30363d; color: #e6edf3; cursor: pointer; margin-bottom: 0;
+    }
+    .btn-sec:hover { background: #30363d; }
+    .btn-del {
+      width: auto; padding: 8px 10px; background: #da3633; border-color: #f85149;
+      color: #fff; cursor: pointer; margin-bottom: 12px;
+    }
+    button.primary {
+      background: #238636; border-color: #2ea043; font-weight: 600; cursor: pointer; margin-bottom: 0;
+    }
+    button.primary:hover { background: #2ea043; }
+    .check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #8b949e; margin-bottom: 12px; }
+    .check-row input { width: auto; margin: 0; }
+    .preview-box {
+      background: #313338; border-radius: 8px; padding: 14px; margin-top: 8px; margin-bottom: 14px;
+      font-size: 14px;
+    }
+    .preview-content { margin-bottom: 8px; white-space: pre-wrap; color: #dbdee1; }
+    .preview-embed {
+      background: #2b2d31; border-left: 4px solid #5865f2; border-radius: 4px;
+      padding: 12px 14px; display: grid; gap: 8px; max-width: 540px; position: relative;
+    }
+    .preview-top { display: flex; justify-content: space-between; gap: 12px; }
+    .preview-main { flex: 1; display: grid; gap: 6px; }
+    .preview-author { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #ffffff; }
+    .preview-author img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+    .preview-title { font-weight: 700; font-size: 15px; color: #ffffff; }
+    .preview-desc { font-size: 13px; color: #dbdee1; white-space: pre-wrap; line-height: 1.4; }
+    .preview-thumb { width: 68px; height: 68px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+    .preview-fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .preview-field { grid-column: span 3; }
+    .preview-field.inline { grid-column: span 1; }
+    .pf-name { font-size: 12px; font-weight: 700; color: #ffffff; margin-bottom: 2px; }
+    .pf-val { font-size: 12px; color: #dbdee1; white-space: pre-wrap; }
+    .preview-img { max-width: 100%; border-radius: 6px; }
+    .preview-footer { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #949ba4; }
+    .preview-footer img { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; }
+    .fmt-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .fmt-btn {
+      width: auto; padding: 4px 10px; font-size: 12px; font-weight: 600;
+      background: #21262d; border: 1px solid #30363d; color: #e6edf3;
+      border-radius: 6px; cursor: pointer; margin-bottom: 0;
+    }
+    .fmt-btn:hover { background: #30363d; }
+    .dc-spoiler { background: #1e1f22; color: transparent; border-radius: 3px; padding: 0 3px; cursor: pointer; }
+    .dc-spoiler:hover { color: #dbdee1; }
+    .dc-code { background: #1e1f22; font-family: monospace; padding: 1px 4px; border-radius: 3px; font-size: 12px; }
+    .dc-quote { border-left: 3px solid #4e5058; padding-left: 8px; color: #b5bac1; }
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72); z-index: 200;
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-box {
+      width: 100%; max-width: 480px; background: #161b22; border: 1px solid #30363d;
+      border-radius: 12px; padding: 20px; box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+    }
+    .preview-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .preview-btn {
+      background: #4e5058; color: #fff; padding: 6px 14px; border-radius: 4px;
+      font-size: 13px; font-weight: 500; text-decoration: none; display: inline-block;
+    }
+    .logs { max-height: 220px; overflow-y: auto; font-family: monospace; font-size: 13px; display: grid; gap: 6px; }
+    .log-item { padding: 6px 8px; background: #0d1117; border-radius: 6px; border: 1px solid #21262d; }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-right: 6px; background: #30363d; }
+    .msg { font-size: 13px; margin-top: 8px; color: #3fb950; }
+    .mention-wrap { position: relative; }
+    .mention-popup {
+      position: absolute; left: 0; right: 0; top: 100%; z-index: 50;
+      background: #161b22; border: 1px solid #30363d; border-radius: 8px;
+      max-height: 190px; overflow-y: auto; display: none; box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+    .mention-item {
+      padding: 8px 12px; cursor: pointer; display: flex; justify-content: space-between;
+      font-size: 13px; border-bottom: 1px solid #21262d;
+    }
+    .mention-item:hover { background: #21262d; }
+    .mention-type { font-size: 11px; color: #8b949e; }
+    .tabs { display: flex; flex-direction: column; gap: 6px; }
+    .tab-btn {
+      width: 100%; text-align: left; padding: 10px 12px; border-radius: 8px; border: 1px solid transparent;
+      background: transparent; color: #8b949e; font-size: 14px; font-weight: 600;
+      cursor: pointer; margin-bottom: 0;
+    }
+    .tab-btn:hover { background: #21262d; color: #e6edf3; }
+    .tab-btn.active { background: #238636; border-color: #2ea043; color: #ffffff; }
+    .tab-page { display: none; }
+    .tab-page.active { display: block; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div>
+      <h1>Bot Control Panel</h1>
+      <div class="status">
+        <span id="dot" class="dot"></span>
+        <span id="botTag">Menghubungkan...</span>
+      </div>
+    </div>
+    <nav class="tabs">
+      <button class="tab-btn active" onclick="switchTab('pagePlain', this)">Chat Biasa</button>
+      <button class="tab-btn" onclick="switchTab('pageSend', this)">Kirim Embed</button>
+      <button class="tab-btn" onclick="switchTab('pageDm', this)">Kirim DM (PM)</button>
+      <button class="tab-btn" onclick="switchTab('pageGiveawayList', this)">Giveaway Aktif</button>
+      <button class="tab-btn" onclick="switchTab('pageGiveaway', this)">Buat Giveaway</button>
+      <button class="tab-btn" onclick="switchTab('pageTicket', this)">Panel Ticket</button>
+      <button class="tab-btn" onclick="switchTab('pageViewAccess', this)">Akses Command !v</button>
+      <button class="tab-btn" onclick="switchTab('pageLogs', this)">Log Aktivitas</button>
+    </nav>
+  </aside>
+
+  <main class="main-content">
+    <div id="pagePlain" class="card tab-page active">
+      <h2>Kirim Chat Biasa (Tanpa Embed)</h2>
+      <label for="plainChannelSelect">Pilih Channel</label>
+      <input type="text" id="plainChannelSearch" placeholder="Cari nama channel..." oninput="filterChannels('plainChannelSearch', 'plainChannelSelect')" style="margin-bottom:6px;" />
+      <select id="plainChannelSelect"></select>
+
+      <label for="plainMessageInput">Pesan (support markdown Discord & ketik @)</label>
+      <div class="fmt-bar">
+        <button type="button" class="fmt-btn" onclick="wrapFmt('plainMessageInput','**','**')"><b>B</b></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('plainMessageInput','*','*')"><i>I</i></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('plainMessageInput','__','__')"><u>U</u></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('plainMessageInput','~~','~~')"><s>S</s></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('plainMessageInput','||','||')">Spoiler</button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('plainMessageInput','`','`')">Code</button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('plainMessageInput','> ','')">Quote</button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('plainMessageInput','### ','')">H3</button>
+        <button type="button" class="fmt-btn" onclick="document.getElementById('plainMediaFile').click()">📎 Foto/Video</button>
+      </div>
+      <div class="mention-wrap">
+        <textarea id="plainMessageInput" placeholder="Tulis pesan biasa..." oninput="handleMentionInput(this); updatePlainPreview()"></textarea>
+        <div id="mentionPopupPlain" class="mention-popup"></div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="plainMediaFile">Upload Foto / Video dari PC (opsional)</label>
+          <input type="file" id="plainMediaFile" accept="image/*,video/*" onchange="handlePlainMedia(this)" style="margin-bottom:6px;" />
+        </div>
+        <div>
+          <label for="plainMediaPos">Posisi Foto / Video</label>
+          <select id="plainMediaPos" onchange="updatePlainPreview()">
+            <option value="above">Di Atas Pesan</option>
+            <option value="below">Di Bawah Pesan</option>
+          </select>
+        </div>
+      </div>
+
+      <label>Tombol Link di Bawah Pesan (opsional, maks 5)</label>
+      <div id="plainButtonsContainer"></div>
+      <button class="btn-sec" style="margin-bottom:12px;" onclick="addPlainButton()">+ Tambah Tombol</button>
+
+      <label>Live Preview</label>
+      <div class="preview-box">
+        <div id="pvPlainContent" class="preview-content" style="display:none;"></div>
+        <img id="pvPlainImg" class="preview-img" style="display:none;margin-top:6px;" />
+        <video id="pvPlainVideo" class="preview-img" controls style="display:none;margin-top:6px;"></video>
+        <div id="pvPlainButtons" class="preview-btns" style="display:none;"></div>
+      </div>
+
+      <button class="primary" onclick="sendPlainMessage()">Kirim Chat</button>
+      <div id="plainResult" class="msg"></div>
+    </div>
+
+    <div id="pageSend" class="card tab-page">
+      <h2>Kirim Pesan / Custom Embed Builder</h2>
+
+      <div class="preset-row">
+        <button class="btn-sec" onclick="applyPreset('plain')">Chat Biasa (Tanpa Embed)</button>
+        <button class="btn-sec" onclick="applyPreset('update')">Preset: Update Game</button>
+        <button class="btn-sec" onclick="applyPreset('maintenance')">Preset: Maintenance</button>
+        <button class="btn-sec" onclick="applyPreset('event')">Preset: Event</button>
+        <button class="btn-sec" onclick="applyPreset('clear')">Reset Form</button>
+      </div>
+
+      <label for="channelSelect">Pilih Channel</label>
+      <input type="text" id="channelSearch" placeholder="Cari nama channel..." oninput="filterChannels('channelSearch', 'channelSelect')" style="margin-bottom:6px;" />
+      <select id="channelSelect"></select>
+
+      <label for="messageInput">Teks Biasa di Atas Embed (opsional, ketik @ untuk pilih role/member)</label>
+      <div class="mention-wrap">
+        <input type="text" id="messageInput" placeholder="@everyone" oninput="updatePreview(); handleMentionInput(this)" />
+        <div id="mentionPopupMsg" class="mention-popup"></div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="authorName">Author / Header (opsional)</label>
+          <input type="text" id="authorName" placeholder="Immortal Origin Studio" oninput="updatePreview()" />
+        </div>
+        <div>
+          <label for="authorIcon">URL Icon Author (opsional)</label>
+          <input type="url" id="authorIcon" placeholder="https://..." oninput="updatePreview()" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="embedTitle">Judul Embed</label>
+          <input type="text" id="embedTitle" placeholder="Update v1.2 — Map Baru!" oninput="updatePreview()" />
+        </div>
+        <div>
+          <label for="embedUrl">Link Judul (opsional)</label>
+          <input type="url" id="embedUrl" placeholder="https://www.roblox.com/games/..." oninput="updatePreview()" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Warna Garis Embed</label>
+          <div class="color-row">
+            <input type="color" id="embedColor" value="#5865f2" oninput="updatePreview()" />
+            <span id="colorHex" style="font-size:13px; color:#8b949e;">#5865f2</span>
+          </div>
+        </div>
+        <div>
+          <label for="embedThumb">URL Thumbnail Pojok Kanan (opsional)</label>
+          <input type="url" id="embedThumb" placeholder="https://..." oninput="updatePreview()" />
+        </div>
+      </div>
+
+      <label for="embedDesc">Isi / Deskripsi Embed (support markdown Discord & ketik @)</label>
+      <div class="fmt-bar">
+        <button type="button" class="fmt-btn" onclick="wrapFmt('embedDesc','**','**')" title="Bold"><b>B</b></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('embedDesc','*','*')" title="Italic"><i>I</i></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('embedDesc','__','__')" title="Underline"><u>U</u></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('embedDesc','~~','~~')" title="Strikethrough"><s>S</s></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('embedDesc','||','||')" title="Spoiler">Spoiler</button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('embedDesc','`','`')" title="Inline Code">Code</button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('embedDesc','> ','')" title="Quote">Quote</button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('embedDesc','### ','')" title="Heading">H3</button>
+        <button type="button" class="fmt-btn" onclick="document.getElementById('embedImageFile').click()" title="Upload Foto/Video">📎 Foto/Video</button>
+      </div>
+      <div class="mention-wrap">
+        <textarea id="embedDesc" placeholder="- Tambah map baru&#10;- Fix bug inventory" oninput="updatePreview(); handleMentionInput(this)"></textarea>
+        <div id="mentionPopupDesc" class="mention-popup"></div>
+      </div>
+
+      <label>Fields Tambahan (Kolom)</label>
+      <div id="fieldsContainer"></div>
+      <button class="btn-sec" style="margin-bottom:12px;" onclick="addField()">+ Tambah Field</button>
+
+      <label>Tombol Link di Bawah Pesan (opsional, maks 5)</label>
+      <div id="buttonsContainer"></div>
+      <button class="btn-sec" style="margin-bottom:12px;" onclick="addButton()">+ Tambah Tombol</button>
+
+      <div class="row">
+        <div>
+          <label for="embedImageFile">Upload Foto / Video dari PC (opsional)</label>
+          <input type="file" id="embedImageFile" accept="image/*,video/*" onchange="handleImageUpload(this)" style="margin-bottom:6px;" />
+          <label for="mediaPosition">Posisi Foto / Video</label>
+          <select id="mediaPosition" onchange="updatePreview()" style="margin-bottom:6px;">
+            <option value="above">Di Atas Embed</option>
+            <option value="below">Di Bawah Embed</option>
+          </select>
+          <label for="embedImage">Atau URL Gambar Banner (opsional)</label>
+          <input type="url" id="embedImage" placeholder="https://..." oninput="uploadedImageData='';updatePreview()" />
+        </div>
+        <div>
+          <label for="embedFooter">Footer (opsional)</label>
+          <input type="text" id="embedFooter" placeholder="Tim Developer" oninput="updatePreview()" />
+        </div>
+      </div>
+
+      <div class="check-row">
+        <input type="checkbox" id="embedTimestamp" checked onchange="updatePreview()" />
+        <label for="embedTimestamp" style="margin:0;">Tampilkan Timestamp otomatis</label>
+      </div>
+
+      <label>Live Preview</label>
+      <div class="preview-box">
+        <div id="pvContent" class="preview-content" style="display:none;"></div>
+        <div id="pvEmbed" class="preview-embed" style="display:none;">
+          <div class="preview-top">
+            <div class="preview-main">
+              <div id="pvAuthor" class="preview-author" style="display:none;">
+                <img id="pvAuthorIcon" style="display:none;" />
+                <span id="pvAuthorName"></span>
+              </div>
+              <div id="pvTitle" class="preview-title"></div>
+              <div id="pvDesc" class="preview-desc"></div>
+            </div>
+            <img id="pvThumb" class="preview-thumb" style="display:none;" />
+          </div>
+          <div id="pvFields" class="preview-fields" style="display:none;"></div>
+          <img id="pvImg" class="preview-img" style="display:none;" />
+          <video id="pvVideo" class="preview-img" controls style="display:none;"></video>
+          <div id="pvFooter" class="preview-footer"></div>
+        </div>
+        <div id="pvButtons" class="preview-btns" style="display:none;"></div>
+      </div>
+
+      <button class="primary" onclick="sendMessage()">Kirim ke Discord</button>
+      <div id="sendResult" class="msg"></div>
+    </div>
+
+    <div id="pageDm" class="card tab-page">
+      <h2>Kirim DM / PM ke Member</h2>
+      <div class="preset-row">
+        <button class="btn-sec" onclick="applyDmPreset('warning')">Template: Warning</button>
+        <button class="btn-sec" onclick="applyDmPreset('ban')">Template: Potential Ban</button>
+        <button class="btn-sec" onclick="applyDmPreset('clear')">Reset</button>
+      </div>
+      <label for="dmUserSelect">Pilih Member Tujuan</label>
+      <input type="text" id="dmUserSearch" placeholder="Cari nama member..." oninput="filterMembers()" style="margin-bottom:6px;" />
+      <select id="dmUserSelect"></select>
+
+      <label for="dmContent">Teks Biasa (opsional)</label>
+      <input type="text" id="dmContent" placeholder="Halo! Ada pesan penting untuk kamu..." oninput="updateDmPreview()" />
+
+      <div class="row">
+        <div>
+          <label for="dmTitle">Judul Embed (opsional, kosongkan jika teks biasa)</label>
+          <input type="text" id="dmTitle" placeholder="Pemberitahuan" oninput="updateDmPreview()" />
+        </div>
+        <div>
+          <label>Warna Garis Embed</label>
+          <div class="color-row">
+            <input type="color" id="dmColor" value="#5865f2" oninput="updateDmPreview()" />
+          </div>
+        </div>
+      </div>
+
+      <label for="dmDesc">Isi Embed (opsional)</label>
+      <div class="fmt-bar">
+        <button type="button" class="fmt-btn" onclick="wrapFmt('dmDesc','**','**')"><b>B</b></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('dmDesc','*','*')"><i>I</i></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('dmDesc','__','__')"><u>U</u></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('dmDesc','~~','~~')"><s>S</s></button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('dmDesc','||','||')">Spoiler</button>
+        <button type="button" class="fmt-btn" onclick="wrapFmt('dmDesc','`','`')">Code</button>
+      </div>
+      <textarea id="dmDesc" placeholder="Tulis isi embed untuk DM..." oninput="updateDmPreview()"></textarea>
+
+      <label for="dmFooter">Footer Embed (opsional)</label>
+      <input type="text" id="dmFooter" placeholder="Immortal Origin Studio" oninput="updateDmPreview()" />
+
+      <label>Live Preview DM</label>
+      <div class="preview-box">
+        <div id="pvDmContent" class="preview-content" style="display:none;"></div>
+        <div id="pvDmEmbed" class="preview-embed" style="display:none;">
+          <div id="pvDmTitle" class="preview-title"></div>
+          <div id="pvDmDesc" class="preview-desc"></div>
+          <div id="pvDmFooter" class="preview-footer"></div>
+        </div>
+      </div>
+
+      <button class="primary" onclick="sendDm()">Kirim DM</button>
+      <div id="dmResult" class="msg"></div>
+    </div>
+
+    <div id="pageGiveawayList" class="card tab-page">
+      <h2>Daftar Giveaway Aktif</h2>
+      <div id="gwActionResult" class="msg" style="margin-bottom:10px;"></div>
+      <div id="gwListContainer" style="display:grid;gap:14px;">Belum ada giveaway aktif.</div>
+    </div>
+
+    <div id="gwParticipantsPanel" class="modal-overlay" onclick="if(event.target===this)closeParticipantsPanel()">
+      <div class="modal-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <strong id="gwParticipantsTitle">Daftar Peserta</strong>
+          <button class="btn-sec" onclick="closeParticipantsPanel()">Tutup</button>
+        </div>
+        <input type="text" id="gwParticipantSearch" placeholder="Cari nama peserta..." oninput="renderParticipantsModal(openParticipantsGwId)" style="margin-bottom:10px;" />
+        <div id="gwParticipantsList" style="max-height:300px;overflow-y:auto;display:grid;gap:6px;"></div>
+      </div>
+    </div>
+
+    <div id="gwEditModal" class="modal-overlay" onclick="if(event.target===this)closeEditModal()">
+      <div class="modal-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <strong>Edit Giveaway</strong>
+          <button class="btn-sec" onclick="closeEditModal()">Tutup</button>
+        </div>
+        <label for="editGwPrize">Hadiah Giveaway</label>
+        <input type="text" id="editGwPrize" />
+        <label for="editGwWinners">Jumlah Pemenang</label>
+        <input type="number" id="editGwWinners" min="1" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;margin-bottom:12px;" />
+        <label>Set Ulang Durasi Dari Sekarang (biarkan 0 semua jika tidak ubah waktu)</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;">
+          <div>
+            <label for="editGwMonths">Bulan</label>
+            <input type="number" id="editGwMonths" value="0" min="0" style="width:100%;padding:8px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;margin:0;" />
+          </div>
+          <div>
+            <label for="editGwDays">Hari</label>
+            <input type="number" id="editGwDays" value="0" min="0" style="width:100%;padding:8px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;margin:0;" />
+          </div>
+          <div>
+            <label for="editGwMinutes">Menit</label>
+            <input type="number" id="editGwMinutes" value="0" min="0" style="width:100%;padding:8px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;margin:0;" />
+          </div>
+        </div>
+        <button class="primary" onclick="saveEditGiveaway()">Simpan Perubahan</button>
+      </div>
+    </div>
+
+    <div id="pageGiveaway" class="card tab-page">
+      <h2>Buat Giveaway Baru</h2>
+      <label for="gwChannelSelect">Pilih Channel Giveaway</label>
+      <input type="text" id="gwChannelSearch" placeholder="Cari nama channel..." oninput="filterChannels('gwChannelSearch', 'gwChannelSelect')" style="margin-bottom:6px;" />
+      <select id="gwChannelSelect"></select>
+
+      <div class="row">
+        <div>
+          <label for="gwPrize">Hadiah Giveaway</label>
+          <input type="text" id="gwPrize" placeholder="Contoh: Nitro / Robux 500" />
+        </div>
+        <div>
+          <label for="gwWinners">Jumlah Pemenang</label>
+          <input type="number" id="gwWinners" value="1" min="1" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;margin-bottom:12px;" />
+        </div>
+      </div>
+
+      <label>Durasi Giveaway</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px;">
+        <div>
+          <label for="gwMonths">Bulan</label>
+          <input type="number" id="gwMonths" value="0" min="0" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;margin-bottom:0;" />
+        </div>
+        <div>
+          <label for="gwDays">Hari</label>
+          <input type="number" id="gwDays" value="0" min="0" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;margin-bottom:0;" />
+        </div>
+        <div>
+          <label for="gwDuration">Menit</label>
+          <input type="number" id="gwDuration" value="10" min="0" style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;margin-bottom:0;" />
+        </div>
+      </div>
+
+      <button class="primary" onclick="createGiveaway()">Mulai Giveaway</button>
+      <div id="gwCreateResult" class="msg"></div>
+
+      <hr style="border:none;border-top:1px solid #30363d;margin:20px 0;" />
+
+      <h2>Pengaturan Command & Role Giveaway</h2>
+      <div class="row">
+        <div>
+          <label for="gwRollCmd">Command Roll</label>
+          <input type="text" id="gwRollCmd" value="!roll" placeholder="!roll" />
+        </div>
+        <div>
+          <label for="gwRerollCmd">Command Reroll</label>
+          <input type="text" id="gwRerollCmd" value="!rel" placeholder="!rel" />
+        </div>
+      </div>
+      <label for="gwMenuCmd">Command Menu Giveaway</label>
+      <input type="text" id="gwMenuCmd" value="!d" placeholder="!d" />
+      <label for="gwAllowedRoles">Role yang Boleh Roll / Reroll (tahan Ctrl untuk pilih banyak, kosong = semua)</label>
+      <select id="gwAllowedRoles" multiple style="min-height:110px;"></select>
+      <button class="primary" onclick="saveGiveawaySettings()">Simpan Pengaturan Giveaway</button>
+      <div id="gwSettingsResult" class="msg"></div>
+    </div>
+
+    <div id="pageTicket" class="card tab-page">
+      <h2>Panel Ticket</h2>
+      <label for="ticketChannel">Channel Panel Ticket</label>
+      <input type="text" id="ticketChannelSearch" placeholder="Cari nama channel..." oninput="filterChannels('ticketChannelSearch', 'ticketChannel')" style="margin-bottom:6px;" />
+      <select id="ticketChannel"></select>
+      <label for="ticketAdminRole">Role Admin / Staff Ticket</label>
+      <select id="ticketAdminRole"></select>
+      <label for="ticketTitle">Judul Panel Ticket</label>
+      <input type="text" id="ticketTitle" value="Pusat Bantuan / Ticket" />
+      <button class="primary" onclick="deployTicket()">Kirim Panel Ticket</button>
+      <div id="ticketResult" class="msg"></div>
+    </div>
+
+    <div id="pageViewAccess" class="card tab-page">
+      <h2>Pengaturan Command View Panel</h2>
+      <label for="viewCmdInput">Command Buka Panel (bebas custom)</label>
+      <input type="text" id="viewCmdInput" value="!v" placeholder="!v" />
+      <label for="viewAllowedRoles">Role yang Diizinkan Menggunakan Command Ini (tahan Ctrl untuk pilih banyak, kosong = semua)</label>
+      <select id="viewAllowedRoles" multiple style="min-height:140px;"></select>
+      <button class="primary" onclick="saveViewRoles()">Simpan Pengaturan</button>
+      <div id="viewRolesResult" class="msg"></div>
+    </div>
+
+    <div id="pageLogs" class="card tab-page">
+      <h2>Log Aktivitas</h2>
+      <div id="logs" class="logs"></div>
+    </div>
+  </main>
+
+  <script>
+    function wrapFmt(elId, prefix, suffix) {
+      const el = document.getElementById(elId);
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const selected = el.value.slice(start, end) || 'teks';
+      el.value = el.value.slice(0, start) + prefix + selected + suffix + el.value.slice(end);
+      el.focus();
+      el.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
+      updatePreview();
+    }
+
+    function renderDiscordMd(text) {
+      let s = text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      s = s.replace(/^### (.+)$/gm, '<strong style="font-size:15px;">$1</strong>');
+      s = s.replace(/^&gt; (.+)$/gm, '<div class="dc-quote">$1</div>');
+      s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/\*(.+?)\*/g, '<em>$1</em>');
+      s = s.replace(/__(.+?)__/g, '<u>$1</u>');
+      s = s.replace(/~~(.+?)~~/g, '<s>$1</s>');
+      s = s.replace(/\|\|(.+?)\|\|/g, '<span class="dc-spoiler">$1</span>');
+      s = s.replace(/`([^`]+)`/g, '<span class="dc-code">$1</span>');
+      return s;
+    }
+
+    function switchTab(pageId, btn) {
+      document.querySelectorAll('.tab-page').forEach((p) => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      document.getElementById(pageId).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    let fields = [];
+    let buttons = [];
+    let plainButtons = [];
+    let uploadedImageData = '';
+    let plainMediaData = '';
+
+    function handlePlainMedia(input) {
+      const file = input.files && input.files[0];
+      if (!file) {
+        plainMediaData = '';
+        updatePlainPreview();
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        plainMediaData = e.target.result;
+        updatePlainPreview();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderPlainButtons() {
+      const container = document.getElementById('plainButtonsContainer');
+      container.innerHTML = plainButtons
+        .map(
+          (b, idx) => `
+          <div class="row-3">
+            <input type="text" placeholder="Label Tombol" value="${b.label}" oninput="plainButtons[${idx}].label=this.value;updatePlainPreview()" />
+            <input type="url" placeholder="https://..." value="${b.url}" oninput="plainButtons[${idx}].url=this.value;updatePlainPreview()" />
+            <button class="btn-del" onclick="removePlainButton(${idx})">X</button>
+          </div>`
+        )
+        .join('');
+    }
+
+    function addPlainButton() {
+      if (plainButtons.length >= 5) return;
+      plainButtons.push({ label: '', url: '' });
+      renderPlainButtons();
+      updatePlainPreview();
+    }
+
+    function removePlainButton(idx) {
+      plainButtons.splice(idx, 1);
+      renderPlainButtons();
+      updatePlainPreview();
+    }
+
+    function updatePlainPreview() {
+      const content = document.getElementById('plainMessageInput').value;
+      const pvContent = document.getElementById('pvPlainContent');
+      pvContent.style.display = content ? 'block' : 'none';
+      pvContent.innerHTML = renderDiscordMd(content);
+
+      const pvImg = document.getElementById('pvPlainImg');
+      const pvVideo = document.getElementById('pvPlainVideo');
+      if (plainMediaData && plainMediaData.startsWith('data:video/')) {
+        pvImg.style.display = 'none';
+        pvVideo.src = plainMediaData;
+        pvVideo.style.display = 'block';
+      } else if (plainMediaData) {
+        pvVideo.style.display = 'none';
+        pvImg.src = plainMediaData;
+        pvImg.style.display = 'block';
+      } else {
+        pvImg.style.display = 'none';
+        pvVideo.style.display = 'none';
+      }
+
+      const pvBtns = document.getElementById('pvPlainButtons');
+      const validBtns = plainButtons.filter((b) => b.label);
+      if (validBtns.length) {
+        pvBtns.style.display = 'flex';
+        pvBtns.innerHTML = validBtns.map((b) => `<span class="preview-btn">${b.label} ↗</span>`).join('');
+      } else {
+        pvBtns.style.display = 'none';
+      }
+    }
+
+    function renderButtons() {
+      const container = document.getElementById('buttonsContainer');
+      container.innerHTML = buttons
+        .map(
+          (b, idx) => `
+          <div class="row-3">
+            <input type="text" placeholder="Label Tombol (misal: Main Sekarang)" value="${b.label}" oninput="buttons[${idx}].label=this.value;updatePreview()" />
+            <input type="url" placeholder="https://..." value="${b.url}" oninput="buttons[${idx}].url=this.value;updatePreview()" />
+            <button class="btn-del" onclick="removeButton(${idx})">X</button>
+          </div>`
+        )
+        .join('');
+    }
+
+    function addButton() {
+      if (buttons.length >= 5) return;
+      buttons.push({ label: '', url: '' });
+      renderButtons();
+      updatePreview();
+    }
+
+    function removeButton(idx) {
+      buttons.splice(idx, 1);
+      renderButtons();
+      updatePreview();
+    }
+    let cachedRoles = [];
+    let cachedMembers = [];
+    let cachedChannels = [];
+
+    function applyDmPreset(type) {
+      if (type === 'clear') {
+        document.getElementById('dmContent').value = '';
+        document.getElementById('dmTitle').value = '';
+        document.getElementById('dmColor').value = '#5865f2';
+        document.getElementById('dmDesc').value = '';
+        document.getElementById('dmFooter').value = '';
+      } else if (type === 'warning') {
+        document.getElementById('dmContent').value = '';
+        document.getElementById('dmTitle').value = '⚠️ Peringatan Resmi (Warning)';
+        document.getElementById('dmColor').value = '#d29922';
+        document.getElementById('dmDesc').value =
+          'Akun kamu mendapatkan **peringatan** karena melanggar aturan komunitas/game.\n\n**Alasan:**\n> (Isi alasan pelanggaran di sini)\n\nMohon patuhi aturan yang berlaku agar tidak dikenakan sanksi lebih lanjut.';
+        document.getElementById('dmFooter').value = 'Tim Moderasi • Immortal Origin Studio';
+      } else if (type === 'ban') {
+        document.getElementById('dmContent').value = '';
+        document.getElementById('dmTitle').value = '🚨 Pemberitahuan Potensi Ban';
+        document.getElementById('dmColor').value = '#f85149';
+        document.getElementById('dmDesc').value =
+          'Akun kamu saat ini masuk dalam status **Potensi Ban**.\n\n**Pelanggaran:**\n> (Isi detail pelanggaran di sini)\n\nJika pelanggaran terulang kembali, akun kamu akan **di-ban permanen** tanpa pemberitahuan lebih lanjut. Jika merasa ini kekeliruan, silakan buka Ticket.';
+        document.getElementById('dmFooter').value = 'Tim Moderasi • Immortal Origin Studio';
+      }
+      updateDmPreview();
+    }
+
+    function filterMembers() {
+      const q = document.getElementById('dmUserSearch').value.toLowerCase();
+      const sel = document.getElementById('dmUserSelect');
+      const current = sel.value;
+      const filtered = cachedMembers.filter(
+        (m) => m.name.toLowerCase().includes(q) || m.tag.toLowerCase().includes(q)
+      );
+      sel.innerHTML = filtered
+        .map((m) => `<option value="${m.id}">${m.name} (@${m.tag})</option>`)
+        .join('');
+      if (current && filtered.some((m) => m.id === current)) sel.value = current;
+    }
+
+    function updateDmPreview() {
+      const content = document.getElementById('dmContent').value;
+      const title = document.getElementById('dmTitle').value;
+      const desc = document.getElementById('dmDesc').value;
+      const color = document.getElementById('dmColor').value;
+      const footer = document.getElementById('dmFooter').value;
+
+      const pvContent = document.getElementById('pvDmContent');
+      pvContent.style.display = content ? 'block' : 'none';
+      pvContent.innerHTML = renderDiscordMd(content);
+
+      const hasEmbed = title || desc || footer;
+      const pvEmbed = document.getElementById('pvDmEmbed');
+      pvEmbed.style.display = hasEmbed ? 'grid' : 'none';
+      pvEmbed.style.borderLeftColor = color;
+      document.getElementById('pvDmTitle').textContent = title;
+      document.getElementById('pvDmDesc').innerHTML = renderDiscordMd(desc);
+      document.getElementById('pvDmFooter').textContent = footer;
+    }
+
+    async function sendDm() {
+      const userId = document.getElementById('dmUserSelect').value;
+      const content = document.getElementById('dmContent').value.trim();
+      const title = document.getElementById('dmTitle').value.trim();
+      const description = document.getElementById('dmDesc').value.trim();
+      const color = document.getElementById('dmColor').value;
+      const footer = document.getElementById('dmFooter').value.trim();
+      const hasEmbed = title || description || footer;
+      const el = document.getElementById('dmResult');
+      if (!userId || (!content && !hasEmbed)) return;
+
+      const res = await fetch('/api/dm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId,
+          content,
+          embed: hasEmbed ? { title, description, color, footer } : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        el.style.color = '#3fb950';
+        el.textContent = 'DM terkirim!';
+        refreshStatus();
+        setTimeout(() => (el.textContent = ''), 2500);
+      } else {
+        el.style.color = '#f85149';
+        el.textContent = data.error || 'Gagal mengirim DM.';
+      }
+    }
+
+    function filterChannels(searchId, selectId) {
+      const q = document.getElementById(searchId).value.toLowerCase();
+      const sel = document.getElementById(selectId);
+      const current = sel.value;
+      const filtered = cachedChannels.filter((c) => c.name.toLowerCase().includes(q));
+      sel.innerHTML = filtered.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
+      if (current && filtered.some((c) => c.id === current)) {
+        sel.value = current;
+      }
+    }
+
+    function handleMentionInput(el) {
+      const popupId =
+        el.id === 'messageInput'
+          ? 'mentionPopupMsg'
+          : el.id === 'plainMessageInput'
+          ? 'mentionPopupPlain'
+          : 'mentionPopupDesc';
+      const popup = document.getElementById(popupId);
+      const val = el.value.slice(0, el.selectionStart);
+      const match = val.match(/@([a-zA-Z0-9_ ]*)$/);
+
+      if (!match) {
+        popup.style.display = 'none';
+        return;
+      }
+
+      const q = match[1].toLowerCase();
+      const items = [
+        { label: '@everyone', insert: '@everyone', type: 'Semua' },
+        { label: '@here', insert: '@here', type: 'Online' },
+        ...cachedRoles.map((r) => ({ label: `@${r.rawName}`, insert: `<@&${r.id}>`, type: 'Role' })),
+        ...cachedMembers.map((m) => ({ label: `@${m.name}`, insert: `<@${m.id}>`, type: 'Member' })),
+      ].filter((it) => it.label.toLowerCase().includes('@' + q)).slice(0, 12);
+
+      if (!items.length) {
+        popup.style.display = 'none';
+        return;
+      }
+
+      popup.innerHTML = items
+        .map(
+          (it, idx) =>
+            `<div class="mention-item" onmousedown="event.preventDefault(); applyMention('${el.id}', '${popupId}', '${it.insert}')">
+              <span>${it.label}</span><span class="mention-type">${it.type}</span>
+            </div>`
+        )
+        .join('');
+      popup.style.display = 'block';
+    }
+
+    function applyMention(inputId, popupId, insertText) {
+      const el = document.getElementById(inputId);
+      const pos = el.selectionStart;
+      const before = el.value.slice(0, pos).replace(/@([a-zA-Z0-9_ ]*)$/, insertText + ' ');
+      const after = el.value.slice(pos);
+      el.value = before + after;
+      document.getElementById(popupId).style.display = 'none';
+      el.focus();
+      updatePreview();
+    }
+
+    function handleImageUpload(input) {
+      const file = input.files && input.files[0];
+      if (!file) {
+        uploadedImageData = '';
+        updatePreview();
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        uploadedImageData = e.target.result;
+        updatePreview();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderFields() {
+      const container = document.getElementById('fieldsContainer');
+      container.innerHTML = fields
+        .map(
+          (f, idx) => `
+          <div class="row-3">
+            <input type="text" placeholder="Nama Field" value="${f.name}" oninput="fields[${idx}].name=this.value;updatePreview()" />
+            <input type="text" placeholder="Isi Field" value="${f.value}" oninput="fields[${idx}].value=this.value;updatePreview()" />
+            <div style="display:flex;gap:6px;align-items:center;">
+              <label style="margin:0;display:flex;gap:4px;align-items:center;">
+                <input type="checkbox" ${f.inline ? 'checked' : ''} onchange="fields[${idx}].inline=this.checked;updatePreview()" style="width:auto;margin:0;" /> Inline
+              </label>
+              <button class="btn-del" onclick="removeField(${idx})">X</button>
+            </div>
+          </div>`
+        )
+        .join('');
+    }
+
+    function addField(name = '', value = '', inline = true) {
+      fields.push({ name, value, inline });
+      renderFields();
+      updatePreview();
+    }
+
+    function removeField(idx) {
+      fields.splice(idx, 1);
+      renderFields();
+      updatePreview();
+    }
+
+    function applyPreset(type) {
+      if (type === 'plain') {
+        applyPreset('clear');
+        document.getElementById('messageInput').focus();
+        return;
+      }
+      if (type === 'clear') {
+        document.getElementById('messageInput').value = '';
+        document.getElementById('authorName').value = '';
+        document.getElementById('authorIcon').value = '';
+        document.getElementById('embedTitle').value = '';
+        document.getElementById('embedUrl').value = '';
+        document.getElementById('embedDesc').value = '';
+        document.getElementById('embedColor').value = '#5865f2';
+        document.getElementById('embedThumb').value = '';
+        document.getElementById('embedImage').value = '';
+        document.getElementById('embedFooter').value = '';
+        fields = [];
+      } else if (type === 'update') {
+        document.getElementById('messageInput').value = '@everyone';
+        document.getElementById('authorName').value = 'Patch Notes';
+        document.getElementById('embedTitle').value = 'Update Baru Telah Rilis!';
+        document.getElementById('embedColor').value = '#3fb950';
+        document.getElementById('embedDesc').value = 'Berikut perubahan terbaru di dalam game:';
+        document.getElementById('embedFooter').value = 'Terima kasih sudah bermain!';
+        fields = [
+          { name: 'Fitur Baru', value: '- Map baru\n- Item baru', inline: true },
+          { name: 'Perbaikan Bug', value: '- Fix lag\n- Fix UI', inline: true },
+        ];
+      } else if (type === 'maintenance') {
+        document.getElementById('messageInput').value = '@here';
+        document.getElementById('authorName').value = 'Server Status';
+        document.getElementById('embedTitle').value = 'Maintenance Server';
+        document.getElementById('embedColor').value = '#d29922';
+        document.getElementById('embedDesc').value = 'Server sedang dalam perbaikan sementara. Mohon tunggu info selanjutnya.';
+        document.getElementById('embedFooter').value = 'Staff Team';
+        fields = [{ name: 'Estimasi', value: '30 - 60 Menit', inline: true }];
+      } else if (type === 'event') {
+        document.getElementById('messageInput').value = '@everyone';
+        document.getElementById('authorName').value = 'Special Event';
+        document.getElementById('embedTitle').value = 'Event Weekend 2x EXP!';
+        document.getElementById('embedColor').value = '#a371f7';
+        document.getElementById('embedDesc').value = 'Ayo login sekarang dan dapatkan bonus 2x EXP sepanjang akhir pekan!';
+        document.getElementById('embedFooter').value = 'Jangan sampai kelewatan';
+        fields = [];
+      }
+      renderFields();
+      updatePreview();
+    }
+
+    function updatePreview() {
+      const content = document.getElementById('messageInput').value;
+      const authorName = document.getElementById('authorName').value;
+      const authorIcon = document.getElementById('authorIcon').value;
+      const title = document.getElementById('embedTitle').value;
+      const desc = document.getElementById('embedDesc').value;
+      const color = document.getElementById('embedColor').value;
+      const thumbUrl = document.getElementById('embedThumb').value;
+      const imageUrl = uploadedImageData || document.getElementById('embedImage').value;
+      const footer = document.getElementById('embedFooter').value;
+      const showTs = document.getElementById('embedTimestamp').checked;
+
+      document.getElementById('colorHex').textContent = color;
+
+      const pvContent = document.getElementById('pvContent');
+      pvContent.style.display = content ? 'block' : 'none';
+      pvContent.innerHTML = renderDiscordMd(content);
+
+      const hasFields = fields.length > 0;
+      const hasEmbed = authorName || title || desc || thumbUrl || imageUrl || footer || hasFields;
+      const pvEmbed = document.getElementById('pvEmbed');
+      pvEmbed.style.display = hasEmbed ? 'grid' : 'none';
+      pvEmbed.style.borderLeftColor = color;
+
+      const pvAuthor = document.getElementById('pvAuthor');
+      pvAuthor.style.display = authorName ? 'flex' : 'none';
+      document.getElementById('pvAuthorName').textContent = authorName;
+      const pvAuthorIcon = document.getElementById('pvAuthorIcon');
+      if (authorIcon) {
+        pvAuthorIcon.src = authorIcon;
+        pvAuthorIcon.style.display = 'block';
+      } else {
+        pvAuthorIcon.style.display = 'none';
+      }
+
+      document.getElementById('pvTitle').textContent = title;
+      document.getElementById('pvDesc').innerHTML = renderDiscordMd(desc);
+
+      const pvThumb = document.getElementById('pvThumb');
+      if (thumbUrl) {
+        pvThumb.src = thumbUrl;
+        pvThumb.style.display = 'block';
+      } else {
+        pvThumb.style.display = 'none';
+      }
+
+      const pvFields = document.getElementById('pvFields');
+      if (hasFields) {
+        pvFields.style.display = 'grid';
+        pvFields.innerHTML = fields
+          .map(
+            (f) =>
+              `<div class="preview-field ${f.inline ? 'inline' : ''}"><div class="pf-name">${f.name || '(Nama Field)'}</div><div class="pf-val">${renderDiscordMd(f.value || '(Isi Field)')}</div></div>`
+          )
+          .join('');
+      } else {
+        pvFields.style.display = 'none';
+      }
+
+      const pvImg = document.getElementById('pvImg');
+      const pvVideo = document.getElementById('pvVideo');
+      if (imageUrl && imageUrl.startsWith('data:video/')) {
+        pvImg.style.display = 'none';
+        pvVideo.src = imageUrl;
+        pvVideo.style.display = 'block';
+      } else if (imageUrl) {
+        pvVideo.style.display = 'none';
+        pvImg.src = imageUrl;
+        pvImg.style.display = 'block';
+      } else {
+        pvImg.style.display = 'none';
+        pvVideo.style.display = 'none';
+      }
+
+      const footerParts = [];
+      if (footer) footerParts.push(footer);
+      if (showTs) footerParts.push('Hari ini');
+      document.getElementById('pvFooter').textContent = footerParts.join(' • ');
+
+      const pvBtns = document.getElementById('pvButtons');
+      const validBtns = buttons.filter((b) => b.label);
+      if (validBtns.length) {
+        pvBtns.style.display = 'flex';
+        pvBtns.innerHTML = validBtns
+          .map((b) => `<span class="preview-btn">${b.label} ↗</span>`)
+          .join('');
+      } else {
+        pvBtns.style.display = 'none';
+      }
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        cachedRoles = data.roles || [];
+        cachedMembers = data.members || [];
+
+        const dot = document.getElementById('dot');
+        const tag = document.getElementById('botTag');
+        if (data.ready) {
+          dot.classList.add('online');
+          tag.textContent = `Online sebagai ${data.tag}`;
+        } else {
+          dot.classList.remove('online');
+          tag.textContent = 'Offline / Menghubungkan...';
+        }
+
+        cachedChannels = data.channels || [];
+
+        [
+          ['channelSelect', 'channelSearch'],
+          ['plainChannelSelect', 'plainChannelSearch'],
+          ['ticketChannel', 'ticketChannelSearch'],
+          ['gwChannelSelect', 'gwChannelSearch'],
+        ].forEach(([id, searchId]) => {
+          const el = document.getElementById(id);
+          const hasSearch = document.getElementById(searchId).value.trim() !== '';
+          if (hasSearch) return;
+          const current = el.value;
+          if (data.channels.length && el.options.length !== data.channels.length) {
+            el.innerHTML = data.channels
+              .map((c) => `<option value="${c.id}">${c.name}</option>`)
+              .join('');
+            if (current) el.value = current;
+          }
+        });
+
+        if (document.getElementById('dmUserSearch').value.trim() === '') {
+          const dmSel = document.getElementById('dmUserSelect');
+          const curDm = dmSel.value;
+          if (cachedMembers.length && dmSel.options.length !== cachedMembers.length) {
+            dmSel.innerHTML = cachedMembers
+              .map((m) => `<option value="${m.id}">${m.name} (@${m.tag})</option>`)
+              .join('');
+            if (curDm) dmSel.value = curDm;
+          }
+        }
+
+        const roleOpts = data.roles
+          ? data.roles.map((r) => `<option value="${r.id}">${r.name}</option>`).join('')
+          : '';
+
+        const ticketAdminEl = document.getElementById('ticketAdminRole');
+        const currentTicketAdmin = ticketAdminEl.value;
+        if (data.roles && data.roles.length && ticketAdminEl.options.length !== data.roles.length) {
+          ticketAdminEl.innerHTML = roleOpts;
+          if (currentTicketAdmin) ticketAdminEl.value = currentTicketAdmin;
+          else if (data.ticketAdminRoleId) ticketAdminEl.value = data.ticketAdminRoleId;
+        }
+
+        if (data.viewCmd && !document.getElementById('viewCmdInput').dataset.loaded) {
+          document.getElementById('viewCmdInput').value = data.viewCmd;
+          document.getElementById('viewCmdInput').dataset.loaded = '1';
+        }
+
+        const viewRoleEl = document.getElementById('viewAllowedRoles');
+        if (data.roles && data.roles.length && viewRoleEl.options.length !== data.roles.length) {
+          const allowedView = data.viewAllowedRoleIds || [];
+          viewRoleEl.innerHTML = roleOpts;
+          Array.from(viewRoleEl.options).forEach((opt) => {
+            if (allowedView.includes(opt.value)) opt.selected = true;
+          });
+        }
+
+        const gwRoleEl = document.getElementById('gwAllowedRoles');
+        if (data.roles && data.roles.length && gwRoleEl.options.length !== data.roles.length) {
+          const allowed = (data.giveawaySettings && data.giveawaySettings.allowedRoleIds) || [];
+          gwRoleEl.innerHTML = roleOpts;
+          Array.from(gwRoleEl.options).forEach((opt) => {
+            if (allowed.includes(opt.value)) opt.selected = true;
+          });
+        }
+
+        if (data.giveawaySettings && !document.getElementById('gwRollCmd').dataset.loaded) {
+          document.getElementById('gwRollCmd').value = data.giveawaySettings.rollCmd || '!roll';
+          document.getElementById('gwRerollCmd').value = data.giveawaySettings.rerollCmd || '!rel';
+          document.getElementById('gwMenuCmd').value = data.giveawaySettings.menuCmd || '!d';
+          document.getElementById('gwRollCmd').dataset.loaded = '1';
+        }
+
+        currentGiveaways = data.giveaways || [];
+        renderGiveawayList();
+        if (openParticipantsGwId) renderParticipantsModal(openParticipantsGwId);
+
+        const logsEl = document.getElementById('logs');
+        logsEl.innerHTML = data.logs
+          .map((l) => `<div class="log-item"><span class="badge">${l.time}</span><span class="badge">${l.source}</span>${l.message}</div>`)
+          .join('');
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function sendPlainMessage() {
+      const channelId = document.getElementById('plainChannelSelect').value;
+      const content = document.getElementById('plainMessageInput').value.trim();
+      const resultEl = document.getElementById('plainResult');
+      if (!channelId || (!content && !plainMediaData)) return;
+
+      const res = await fetch('/api/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          channelId,
+          content,
+          embed: plainMediaData
+            ? { imageData: plainMediaData, mediaPosition: document.getElementById('plainMediaPos').value }
+            : undefined,
+          buttons: plainButtons,
+        }),
+      });
+      if (res.ok) {
+        document.getElementById('plainMessageInput').value = '';
+        plainMediaData = '';
+        document.getElementById('plainMediaFile').value = '';
+        updatePlainPreview();
+        resultEl.style.color = '#3fb950';
+        resultEl.textContent = 'Chat terkirim!';
+        refreshStatus();
+        setTimeout(() => (resultEl.textContent = ''), 2500);
+      } else {
+        resultEl.style.color = '#f85149';
+        resultEl.textContent = 'Gagal mengirim chat.';
+      }
+    }
+
+    async function sendMessage() {
+      const channelId = document.getElementById('channelSelect').value;
+      const content = document.getElementById('messageInput').value.trim();
+      const embed = {
+        authorName: document.getElementById('authorName').value.trim(),
+        authorIconUrl: document.getElementById('authorIcon').value.trim(),
+        title: document.getElementById('embedTitle').value.trim(),
+        url: document.getElementById('embedUrl').value.trim(),
+        description: document.getElementById('embedDesc').value.trim(),
+        color: document.getElementById('embedColor').value,
+        thumbnailUrl: document.getElementById('embedThumb').value.trim(),
+        imageUrl: document.getElementById('embedImage').value.trim(),
+        imageData: uploadedImageData,
+        mediaPosition: document.getElementById('mediaPosition').value,
+        footer: document.getElementById('embedFooter').value.trim(),
+        timestamp: document.getElementById('embedTimestamp').checked,
+        fields,
+      };
+      const resultEl = document.getElementById('sendResult');
+      if (!channelId) return;
+
+      const res = await fetch('/api/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channelId, content, embed, buttons }),
+      });
+      if (res.ok) {
+        resultEl.style.color = '#3fb950';
+        resultEl.textContent = 'Pesan terkirim!';
+        refreshStatus();
+        setTimeout(() => (resultEl.textContent = ''), 2500);
+      } else {
+        resultEl.style.color = '#f85149';
+        resultEl.textContent = 'Gagal mengirim pesan.';
+      }
+    }
+
+    async function deployTicket() {
+      const channelId = document.getElementById('ticketChannel').value;
+      const adminRoleId = document.getElementById('ticketAdminRole').value;
+      const title = document.getElementById('ticketTitle').value.trim();
+      const res = await fetch('/api/panel/ticket', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channelId, adminRoleId, title }),
+      });
+      const el = document.getElementById('ticketResult');
+      el.style.color = res.ok ? '#3fb950' : '#f85149';
+      el.textContent = res.ok ? 'Panel Ticket terkirim!' : 'Gagal mengirim Panel Ticket.';
+      if (res.ok) refreshStatus();
+      setTimeout(() => (el.textContent = ''), 2500);
+    }
+
+    let currentGiveaways = [];
+    let openParticipantsGwId = null;
+    let editGwId = null;
+
+    function openEditModal(gwId) {
+      const g = currentGiveaways.find((x) => x.id === gwId);
+      if (!g) return;
+      editGwId = gwId;
+      document.getElementById('editGwPrize').value = g.prize;
+      document.getElementById('editGwWinners').value = g.winnerCount;
+      document.getElementById('editGwMonths').value = 0;
+      document.getElementById('editGwDays').value = 0;
+      document.getElementById('editGwMinutes').value = 0;
+      document.getElementById('gwEditModal').style.display = 'flex';
+    }
+
+    function closeEditModal() {
+      editGwId = null;
+      document.getElementById('gwEditModal').style.display = 'none';
+    }
+
+    async function saveEditGiveaway() {
+      if (!editGwId) return;
+      const res = await fetch('/api/giveaway/edit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          giveawayId: editGwId,
+          prize: document.getElementById('editGwPrize').value.trim(),
+          winnerCount: document.getElementById('editGwWinners').value,
+          durationMonths: document.getElementById('editGwMonths').value,
+          durationDays: document.getElementById('editGwDays').value,
+          durationMinutes: document.getElementById('editGwMinutes').value,
+        }),
+      });
+      if (res.ok) {
+        closeEditModal();
+        refreshStatus();
+      }
+    }
+
+    function openParticipantsPanel(gwId) {
+      openParticipantsGwId = gwId;
+      document.getElementById('gwParticipantSearch').value = '';
+      document.getElementById('gwParticipantsPanel').style.display = 'flex';
+      renderParticipantsModal(gwId);
+    }
+
+    function closeParticipantsPanel() {
+      openParticipantsGwId = null;
+      document.getElementById('gwParticipantsPanel').style.display = 'none';
+    }
+
+    function renderParticipantsModal(gwId) {
+      const g = currentGiveaways.find((x) => x.id === gwId);
+      if (!g) {
+        closeParticipantsPanel();
+        return;
+      }
+      document.getElementById('gwParticipantsTitle').textContent = `Peserta: ${g.prize} (${(g.participantsList || []).length})`;
+      const q = (document.getElementById('gwParticipantSearch').value || '').toLowerCase();
+      const listEl = document.getElementById('gwParticipantsList');
+      const filtered = (g.participantsList || []).filter(
+        (p) => p.name.toLowerCase().includes(q) || p.tag.toLowerCase().includes(q)
+      );
+
+      listEl.innerHTML = filtered.length
+        ? filtered
+            .map(
+              (p) =>
+                `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#161b22;border:1px solid #30363d;border-radius:6px;font-size:13px;">
+                  <span>${p.name} <span style="color:#8b949e;">(@${p.tag})</span></span>
+                  <button class="btn-del" style="margin:0;padding:4px 10px;font-size:12px;" onclick="kickGiveawayParticipant('${g.id}', '${p.id}')">Keluarkan</button>
+                </div>`
+            )
+            .join('')
+        : '<div style="font-size:12px;color:#8b949e;">Tidak ada peserta ditemukan.</div>';
+    }
+
+    function formatCountdown(endsAt, ended) {
+      if (ended) return 'Selesai';
+      const diff = Math.max(0, endsAt - Date.now());
+      const hrs = String(Math.floor(diff / 3600000)).padStart(2, '0');
+      const mins = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
+      const secs = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
+      return `${hrs}:${mins}:${secs}`;
+    }
+
+    function updateCountdowns() {
+      document.querySelectorAll('.gw-countdown').forEach((el) => {
+        el.textContent = formatCountdown(Number(el.dataset.ends), el.dataset.ended === '1');
+      });
+    }
+
+    function renderGiveawayList() {
+      const container = document.getElementById('gwListContainer');
+      if (!currentGiveaways.length) {
+        container.innerHTML = '<div style="font-size:14px;color:#8b949e;">Belum ada giveaway aktif.</div>';
+        return;
+      }
+
+      container.innerHTML = currentGiveaways
+        .map((g) => {
+          const started = new Date(g.startedAt).toLocaleString('id-ID');
+          const countdown = formatCountdown(g.endsAt, g.ended);
+          const count = (g.participantsList || []).length;
+
+          return `
+            <div style="border:1px solid #30363d;border-radius:8px;padding:14px;background:#0d1117;">
+              <div style="font-size:15px;font-weight:700;margin-bottom:6px;">🎉 ${g.prize}</div>
+              <div style="font-size:13px;line-height:1.6;color:#dbdee1;">
+                <strong>Pemenang:</strong> ${g.winnerCount} | <strong>Peserta:</strong> ${count}<br/>
+                <strong>Dimulai:</strong> ${started}<br/>
+                <strong>Countdown:</strong> <span class="gw-countdown" data-ends="${g.endsAt}" data-ended="${g.ended ? '1' : '0'}" style="color:#79c0ff;font-family:monospace;font-weight:700;">${countdown}</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+                <button class="btn-sec" onclick="openParticipantsPanel('${g.id}')">👥 Lihat Peserta (${count})</button>
+                <button class="btn-sec" onclick="openEditModal('${g.id}')">✏️ Edit</button>
+                <button class="btn-sec" onclick="rollGiveaway('${g.id}')">🎲 Roll Sekarang</button>
+                <button class="btn-sec" onclick="rerollGiveaway('${g.id}')">🔁 Reroll Pemenang</button>
+              </div>
+            </div>`;
+        })
+        .join('');
+    }
+
+    async function kickGiveawayParticipant(giveawayId, userId) {
+      const res = await fetch('/api/giveaway/kick', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ giveawayId, userId }),
+      });
+      if (res.ok) refreshStatus();
+    }
+
+    setInterval(updateCountdowns, 1000);
+
+    async function createGiveaway() {
+      const channelId = document.getElementById('gwChannelSelect').value;
+      const prize = document.getElementById('gwPrize').value.trim();
+      const winnerCount = document.getElementById('gwWinners').value;
+      const durationMonths = document.getElementById('gwMonths').value;
+      const durationDays = document.getElementById('gwDays').value;
+      const durationMinutes = document.getElementById('gwDuration').value;
+      const el = document.getElementById('gwCreateResult');
+      if (!channelId || !prize) return;
+
+      const res = await fetch('/api/giveaway/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channelId, prize, winnerCount, durationMonths, durationDays, durationMinutes }),
+      });
+      el.style.color = res.ok ? '#3fb950' : '#f85149';
+      el.textContent = res.ok ? 'Giveaway dimulai!' : 'Gagal membuat giveaway.';
+      if (res.ok) {
+        document.getElementById('gwPrize').value = '';
+        refreshStatus();
+      }
+      setTimeout(() => (el.textContent = ''), 2500);
+    }
+
+    async function rollGiveaway(giveawayId) {
+      const res = await fetch('/api/giveaway/roll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ giveawayId }),
+      });
+      const data = await res.json();
+      const el = document.getElementById('gwActionResult');
+      el.style.color = res.ok ? '#3fb950' : '#f85149';
+      el.textContent = res.ok ? 'Giveaway berhasil di-roll!' : data.error || 'Gagal roll.';
+      refreshStatus();
+      setTimeout(() => (el.textContent = ''), 2500);
+    }
+
+    async function rerollGiveaway(giveawayId) {
+      const res = await fetch('/api/giveaway/reroll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ giveawayId }),
+      });
+      const data = await res.json();
+      const el = document.getElementById('gwActionResult');
+      el.style.color = res.ok ? '#3fb950' : '#f85149';
+      el.textContent = res.ok ? 'Reroll berhasil!' : data.error || 'Gagal reroll.';
+      refreshStatus();
+      setTimeout(() => (el.textContent = ''), 2500);
+    }
+
+    async function saveViewRoles() {
+      const viewCmd = document.getElementById('viewCmdInput').value.trim();
+      const allowedRoleIds = Array.from(document.getElementById('viewAllowedRoles').selectedOptions).map((o) => o.value);
+      const res = await fetch('/api/panel/view-roles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ viewCmd, allowedRoleIds }),
+      });
+      const el = document.getElementById('viewRolesResult');
+      el.style.color = res.ok ? '#3fb950' : '#f85149';
+      el.textContent = res.ok ? 'Izin command !v disimpan!' : 'Gagal menyimpan.';
+      setTimeout(() => (el.textContent = ''), 2500);
+    }
+
+    async function saveGiveawaySettings() {
+      const rollCmd = document.getElementById('gwRollCmd').value.trim();
+      const rerollCmd = document.getElementById('gwRerollCmd').value.trim();
+      const menuCmd = document.getElementById('gwMenuCmd').value.trim();
+      const allowedRoleIds = Array.from(document.getElementById('gwAllowedRoles').selectedOptions).map((o) => o.value);
+      const res = await fetch('/api/giveaway/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rollCmd, rerollCmd, menuCmd, allowedRoleIds }),
+      });
+      const el = document.getElementById('gwSettingsResult');
+      el.style.color = res.ok ? '#3fb950' : '#f85149';
+      el.textContent = res.ok ? 'Pengaturan giveaway disimpan!' : 'Gagal menyimpan.';
+      setTimeout(() => (el.textContent = ''), 2500);
+    }
+
+    updatePreview();
+    refreshStatus();
+    setInterval(refreshStatus, 3000);
+  </script>
+</body>
+</html>

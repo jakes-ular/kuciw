@@ -1,0 +1,1162 @@
+require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const {
+  Client,
+  GatewayIntentBits,
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ChannelType,
+  PermissionFlagsBits,
+  AttachmentBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+} = require('discord.js');
+
+const PORT = process.env.PORT || 3000;
+const ROBLOX_API_KEY = process.env.ROBLOX_API_KEY || 'ganti_secret_key_ini';
+const CONFIG_PATH = path.join(__dirname, 'config.json');
+
+function loadConfig() {
+  try {
+    if (fs.existsSync(CONFIG_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+      const giveaways = Array.isArray(parsed.giveaways) ? parsed.giveaways : [];
+      if (parsed.activeGiveaway && !giveaways.some((g) => g.id === parsed.activeGiveaway.id)) {
+        giveaways.push(parsed.activeGiveaway);
+      }
+      return {
+        ticketAdminRoleId: null,
+        viewCmd: '!v',
+        viewAllowedRoleIds: [],
+        giveawaySettings: { rollCmd: '!roll', rerollCmd: '!rel', menuCmd: '!d', allowedRoleIds: [] },
+        ...parsed,
+        giveaways,
+      };
+    }
+  } catch (_) {}
+  return {
+    ticketAdminRoleId: null,
+    viewAllowedRoleIds: [],
+    giveawaySettings: { rollCmd: '!roll', rerollCmd: '!rel', menuCmd: '!d', allowedRoleIds: [] },
+    giveaways: [],
+  };
+}
+
+function saveConfig(cfg) {
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2));
+}
+
+let botConfig = loadConfig();
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildMembers,
+  ],
+});
+
+const app = express();
+app.use(express.json({ limit: '10mb' }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Ring buffer for recent logs shown in the web panel
+const recentLogs = [];
+function addLog(source, message) {
+  const entry = {
+    time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+    source,
+    message,
+  };
+  recentLogs.unshift(entry);
+  if (recentLogs.length > 50) recentLogs.pop();
+}
+
+client.once('clientReady', async () => {
+  console.log(`Bot online sebagai ${client.user.tag}`);
+  addLog('SYSTEM', `Bot online sebagai ${client.user.tag}`);
+  for (const guild of client.guilds.cache.values()) {
+    await guild.members.fetch().catch(() => {});
+    await guild.commands.set([
+      { name: 'giveaway', description: 'Buka menu giveaway (privat)' },
+    ]).catch(() => {});
+  }
+});
+
+client.on('messageCreate', async (message) => {
+  if (message.author.bot || !message.guild) return;
+
+  const content = message.content.trim().toLowerCase();
+  if (content === '!ping') {
+    message.reply('Pong!');
+    addLog('DISCORD', `${message.author.tag} -> !ping`);
+    return;
+  }
+
+  const gs = botConfig.giveawaySettings || { rollCmd: '!roll', rerollCmd: '!rel', menuCmd: '!d', allowedRoleIds: [] };
+  const isRoll = gs.rollCmd && content === gs.rollCmd.toLowerCase();
+  const isReroll = gs.rerollCmd && content === gs.rerollCmd.toLowerCase();
+  const isMenu = (gs.menuCmd || '!d') && content === (gs.menuCmd || '!d').toLowerCase();
+
+  const viewCmd = (botConfig.viewCmd || '!v').toLowerCase();
+  if (viewCmd && content === viewCmd) {
+    const allowed = botConfig.viewAllowedRoleIds || [];
+    message.delete().catch(() => {});
+    if (allowed.length > 0 && !message.member.roles.cache.some((r) => allowed.includes(r.id))) {
+      const denyMsg = await message.channel.send('Kamu tidak memiliki role yang diizinkan untuk menggunakan `!v`.');
+      setTimeout(() => denyMsg.delete().catch(() => {}), 3000);
+      return;
+    }
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('btn_v_menu')
+        .setLabel('Buka Control Panel (Privat)')
+        .setStyle(ButtonStyle.Primary)
+    );
+    const promptMsg = await message.channel.send({
+      content: 'Klik tombol di bawah untuk membuka Control Panel (otomatis hilang dalam 5 detik):',
+      components: [row],
+    });
+    setTimeout(() => promptMsg.delete().catch(() => {}), 5000);
+    return;
+  }
+
+  if (isMenu) {
+    const allowed = gs.allowedRoleIds || [];
+    if (allowed.length > 0 && !message.member.roles.cache.some((r) => allowed.includes(r.id))) {
+      message.delete().catch(() => {});
+      const denyMsg = await message.channel.send('Kamu tidak memiliki role yang diizinkan untuk mengakses menu giveaway.');
+      setTimeout(() => denyMsg.delete().catch(() => {}), 3000);
+      return;
+    }
+    message.delete().catch(() => {});
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('btn_gw_menu')
+        .setLabel('Buka Menu Giveaway (Privat)')
+        .setStyle(ButtonStyle.Primary)
+    );
+    const promptMsg = await message.channel.send({ content: 'Klik tombol di bawah untuk membuka menu giveaway (otomatis hilang dalam 5 detik):', components: [row] });
+    setTimeout(() => promptMsg.delete().catch(() => {}), 5000);
+    return;
+  }
+
+  if (isRoll || isReroll) {
+    const allowed = gs.allowedRoleIds || [];
+    if (allowed.length > 0 && !message.member.roles.cache.some((r) => allowed.includes(r.id))) {
+      return message.reply('Kamu tidak memiliki role yang diizinkan untuk menjalankan command giveaway ini.');
+    }
+    if (!botConfig.giveaways || !botConfig.giveaways.length) {
+      return message.reply('Tidak ada giveaway aktif saat ini.');
+    }
+    const targetId = botConfig.giveaways[botConfig.giveaways.length - 1].id;
+    if (isRoll) {
+      const res = await finishGiveaway(targetId, false);
+      return message.reply(res.ok ? `Giveaway di-roll oleh ${message.author}!` : res.error);
+    }
+    if (isReroll) {
+      const res = await rerollGiveaway(targetId);
+      return message.reply(res.ok ? `Reroll berhasil oleh ${message.author}!` : res.error);
+    }
+  }
+});
+
+// Handler Tombol, Slash Command & Modal
+client.on('interactionCreate', async (interaction) => {
+  if (interaction.isChatInputCommand() && interaction.commandName === 'giveaway') {
+    const gs = botConfig.giveawaySettings || { rollCmd: '!roll', rerollCmd: '!rel', menuCmd: '!d', allowedRoleIds: [] };
+    const allowed = gs.allowedRoleIds || [];
+    if (allowed.length > 0 && !interaction.member.roles.cache.some((r) => allowed.includes(r.id))) {
+      return interaction.reply({ content: 'Kamu tidak memiliki role yang diizinkan.', ephemeral: true });
+    }
+    const embed = new EmbedBuilder()
+      .setTitle('🎉 Menu Giveaway')
+      .setDescription(
+        `Command cepat:\n• \`${gs.rollCmd}\` — Roll pemenang sekarang\n• \`${gs.rerollCmd}\` — Reroll pemenang\n• \`/giveaway\` atau \`${gs.menuCmd || '!d'}\` — Buka menu ini\n\nAtau gunakan tombol di bawah:`
+      )
+      .setColor('#a371f7');
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('btn_gw_open_modal').setLabel('Buat Giveaway').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('btn_gw_cmd_roll').setLabel('Roll Sekarang').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('btn_gw_cmd_reroll').setLabel('Reroll Pemenang').setStyle(ButtonStyle.Secondary)
+    );
+    return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
+  }
+
+  if (interaction.isButton()) {
+    if (interaction.customId === 'btn_create_ticket') {
+      const guild = interaction.guild;
+      const safeName = interaction.user.username.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'user';
+      const channelName = `ticket-${safeName}`;
+
+      const existing = guild.channels.cache.find((c) => c.name === channelName);
+      if (existing) {
+        return interaction.reply({
+          content: `Kamu sudah punya ticket aktif: ${existing}`,
+          ephemeral: true,
+        });
+      }
+
+      const modal = new ModalBuilder()
+        .setCustomId('modal_create_ticket')
+        .setTitle('Form Pembuatan Ticket');
+
+      const keperluanInput = new TextInputBuilder()
+        .setCustomId('ticket_keperluan')
+        .setLabel('Apa keperluan kamu?')
+        .setPlaceholder('Contoh: Report Bug / Kendala Topup / Bantuan Akun')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true);
+
+      const nickInput = new TextInputBuilder()
+        .setCustomId('ticket_nick')
+        .setLabel('Nickname Roblox kamu')
+        .setPlaceholder('Contoh: Builderman')
+        .setStyle(TextInputStyle.Short)
+        .setRequired(true);
+
+      const keluhanInput = new TextInputBuilder()
+        .setCustomId('ticket_keluhan')
+        .setLabel('Apa yang dikeluhkan? (Jelaskan detail)')
+        .setPlaceholder('Ceritakan masalah atau keluhan kamu secara lengkap...')
+        .setStyle(TextInputStyle.Paragraph)
+        .setRequired(true);
+
+      const tambahanInput = new TextInputBuilder()
+        .setCustomId('ticket_tambahan')
+        .setLabel('Kronologi / Info Tambahan (Opsional)')
+        .setPlaceholder('Kapan kejadiannya, di map mana, atau info pendukung lainnya...')
+        .setStyle(TextInputStyle.Paragraph)
+        .setRequired(false);
+
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(keperluanInput),
+        new ActionRowBuilder().addComponents(nickInput),
+        new ActionRowBuilder().addComponents(keluhanInput),
+        new ActionRowBuilder().addComponents(tambahanInput)
+      );
+
+      return interaction.showModal(modal);
+    }
+
+    if (interaction.customId === 'btn_join_giveaway') {
+      const gw = (botConfig.giveaways || []).find((g) => g.messageId === interaction.message.id);
+      if (!gw || gw.ended || Date.now() >= gw.endsAt) {
+        return interaction.reply({ content: 'Giveaway ini sudah berakhir.', ephemeral: true });
+      }
+      if (gw.participants.includes(interaction.user.id)) {
+        const leaveRow = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId('btn_leave_giveaway')
+            .setLabel('Keluar Giveaway')
+            .setStyle(ButtonStyle.Danger)
+        );
+        return interaction.reply({
+          content: 'Kamu sudah terdaftar di giveaway ini. Ingin keluar dari giveaway?',
+          components: [leaveRow],
+          ephemeral: true,
+        });
+      }
+      gw.participants.push(interaction.user.id);
+      saveConfig(botConfig);
+
+      try {
+        const ch = await client.channels.fetch(gw.channelId);
+        const msg = await ch.messages.fetch(gw.messageId);
+        const updatedEmbed = EmbedBuilder.from(msg.embeds[0]).setDescription(
+          `Hadiah: **${gw.prize}**\nPemenang: **${gw.winnerCount}**\nPeserta: **${gw.participants.length}**\nBerakhir: <t:${Math.floor(gw.endsAt / 1000)}:R>`
+        );
+        await msg.edit({ embeds: [updatedEmbed] });
+      } catch (_) {}
+
+      addLog('GIVEAWAY', `${interaction.user.tag} ikut giveaway "${gw.prize}"`);
+      return interaction.reply({ content: 'Berhasil masuk ke giveaway! Semoga beruntung 🎉', ephemeral: true });
+    }
+
+    if (interaction.customId === 'btn_leave_giveaway') {
+      const gw = (botConfig.giveaways || []).find((g) => g.participants.includes(interaction.user.id) && !g.ended);
+      if (!gw || gw.ended) {
+        return interaction.update({ content: 'Giveaway sudah berakhir.', components: [] });
+      }
+      gw.participants = gw.participants.filter((id) => id !== interaction.user.id);
+      saveConfig(botConfig);
+
+      try {
+        const ch = await client.channels.fetch(gw.channelId);
+        const msg = await ch.messages.fetch(gw.messageId);
+        const updatedEmbed = EmbedBuilder.from(msg.embeds[0]).setDescription(
+          `Hadiah: **${gw.prize}**\nPemenang: **${gw.winnerCount}**\nPeserta: **${gw.participants.length}**\nBerakhir: <t:${Math.floor(gw.endsAt / 1000)}:R>`
+        );
+        await msg.edit({ embeds: [updatedEmbed] });
+      } catch (_) {}
+
+      addLog('GIVEAWAY', `${interaction.user.tag} keluar dari giveaway "${gw.prize}"`);
+      return interaction.update({ content: 'Kamu telah keluar dari giveaway.', components: [] });
+    }
+
+    if (interaction.customId === 'btn_v_menu') {
+      const allowed = botConfig.viewAllowedRoleIds || [];
+      if (allowed.length > 0 && !interaction.member.roles.cache.some((r) => allowed.includes(r.id))) {
+        return interaction.reply({ content: 'Kamu tidak memiliki izin untuk membuka panel ini.', ephemeral: true });
+      }
+      const gwCount = (botConfig.giveaways || []).length;
+      const embed = new EmbedBuilder()
+        .setTitle('🛠️ Bot Control Panel (!v)')
+        .setDescription(
+          `• **Status Bot:** Online\n• **Giveaway Aktif:** ${gwCount}\n• **Channel Saat Ini:** ${interaction.channel}\n\nPilih aksi di bawah ini:`
+        )
+        .setColor('#5865f2');
+
+      const row1 = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('btn_v_plain').setLabel('Chat Biasa').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('btn_v_send_embed').setLabel('Kirim Embed').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('btn_v_dm').setLabel('Kirim DM (PM)').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('btn_v_deploy_ticket').setLabel('Pasang Ticket').setStyle(ButtonStyle.Danger)
+      );
+      const row2 = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('btn_v_gw_list').setLabel(`Giveaway Aktif (${gwCount})`).setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('btn_gw_open_modal').setLabel('Buat Giveaway').setStyle(ButtonStyle.Success)
+      );
+      return interaction.reply({ embeds: [embed], components: [row1, row2], ephemeral: true });
+    }
+
+    if (interaction.customId === 'btn_v_plain') {
+      const modal = new ModalBuilder().setCustomId('modal_v_plain').setTitle('Kirim Chat Biasa');
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('v_plain_text').setLabel('Isi Pesan').setStyle(TextInputStyle.Paragraph).setRequired(true)
+        )
+      );
+      return interaction.showModal(modal);
+    }
+
+    if (interaction.customId === 'btn_v_dm') {
+      const modal = new ModalBuilder().setCustomId('modal_v_dm').setTitle('Kirim DM (PM) ke Member');
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('v_dm_user').setLabel('User ID atau Username Discord').setPlaceholder('Contoh: 123456789012345678 atau username').setStyle(TextInputStyle.Short).setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('v_dm_title').setLabel('Judul Embed (kosongkan jika teks biasa)').setStyle(TextInputStyle.Short).setRequired(false)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('v_dm_body').setLabel('Isi Pesan DM').setStyle(TextInputStyle.Paragraph).setRequired(true)
+        )
+      );
+      return interaction.showModal(modal);
+    }
+
+    if (interaction.customId === 'btn_v_logs') {
+      const text = recentLogs.slice(0, 10).map((l) => `\`${l.time}\` **[${l.source}]** ${l.message}`).join('\n') || 'Belum ada log.';
+      return interaction.reply({ content: text, ephemeral: true });
+    }
+
+    if (interaction.customId === 'btn_v_send_embed') {
+      const modal = new ModalBuilder().setCustomId('modal_v_send').setTitle('Kirim Pesan / Embed ke Channel Ini');
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('v_title').setLabel('Judul Embed (kosongkan jika teks biasa)').setStyle(TextInputStyle.Short).setRequired(false)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('v_content').setLabel('Isi Pesan').setStyle(TextInputStyle.Paragraph).setRequired(true)
+        )
+      );
+      return interaction.showModal(modal);
+    }
+
+    if (interaction.customId === 'btn_v_gw_list') {
+      const list = botConfig.giveaways || [];
+      if (!list.length) {
+        return interaction.reply({ content: 'Belum ada giveaway aktif.', ephemeral: true });
+      }
+      const text = list
+        .map((g, i) => `${i + 1}. **${g.prize}** — ${g.participants.length} peserta | Berakhir <t:${Math.floor(g.endsAt / 1000)}:R>`)
+        .join('\n');
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('btn_gw_cmd_roll').setLabel('🎲 Roll Sekarang').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('btn_gw_cmd_reroll').setLabel('🔁 Reroll Pemenang').setStyle(ButtonStyle.Secondary)
+      );
+      return interaction.reply({ content: text, components: [row], ephemeral: true });
+    }
+
+    if (interaction.customId === 'btn_v_deploy_ticket') {
+      const embed = new EmbedBuilder()
+        .setTitle('Pusat Bantuan / Ticket')
+        .setDescription('Klik tombol di bawah ini untuk membuat ticket baru dengan staff.')
+        .setColor('#5865f2');
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('btn_create_ticket').setLabel('Buat Ticket').setStyle(ButtonStyle.Primary)
+      );
+      await interaction.channel.send({ embeds: [embed], components: [row] });
+      addLog('PANEL (!v)', `Kirim Panel Ticket ke #${interaction.channel.name}`);
+      return interaction.reply({ content: 'Panel Ticket berhasil dipasang di channel ini!', ephemeral: true });
+    }
+
+    if (interaction.customId === 'btn_gw_menu') {
+      const gs = botConfig.giveawaySettings || { rollCmd: '!roll', rerollCmd: '!rel', allowedRoleIds: [] };
+      const allowed = gs.allowedRoleIds || [];
+      if (allowed.length > 0 && !interaction.member.roles.cache.some((r) => allowed.includes(r.id))) {
+        return interaction.reply({ content: 'Kamu tidak memiliki role yang diizinkan.', ephemeral: true });
+      }
+
+      const embed = new EmbedBuilder()
+        .setTitle('🎉 Menu Giveaway')
+        .setDescription(
+          `Command cepat:\n• \`${gs.rollCmd}\` — Roll pemenang sekarang\n• \`${gs.rerollCmd}\` — Reroll pemenang\n• \`!d\` — Buka menu ini\n\nAtau gunakan tombol di bawah:`
+        )
+        .setColor('#a371f7');
+
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId('btn_gw_open_modal').setLabel('Buat Giveaway').setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId('btn_gw_cmd_roll').setLabel('Roll Sekarang').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('btn_gw_cmd_reroll').setLabel('Reroll Pemenang').setStyle(ButtonStyle.Secondary)
+      );
+
+      return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
+    }
+
+    if (interaction.customId === 'btn_gw_open_modal') {
+      const modal = new ModalBuilder().setCustomId('modal_create_giveaway').setTitle('Buat Giveaway Baru');
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('gw_prize').setLabel('Hadiah Giveaway').setPlaceholder('Contoh: Nitro / Robux 500').setStyle(TextInputStyle.Short).setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('gw_winners').setLabel('Jumlah Pemenang').setValue('1').setStyle(TextInputStyle.Short).setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('gw_months').setLabel('Durasi: Bulan').setValue('0').setStyle(TextInputStyle.Short).setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('gw_days').setLabel('Durasi: Hari').setValue('0').setStyle(TextInputStyle.Short).setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('gw_duration').setLabel('Durasi: Menit').setValue('10').setStyle(TextInputStyle.Short).setRequired(true)
+        )
+      );
+      return interaction.showModal(modal);
+    }
+
+    if (interaction.customId === 'btn_gw_cmd_roll') {
+      const res = await finishGiveaway(false);
+      return interaction.reply({ content: res.ok ? 'Giveaway berhasil di-roll!' : res.error, ephemeral: true });
+    }
+
+    if (interaction.customId === 'btn_gw_cmd_reroll') {
+      const res = await rerollGiveaway();
+      return interaction.reply({ content: res.ok ? 'Reroll berhasil!' : res.error, ephemeral: true });
+    }
+
+    if (interaction.customId === 'btn_claim_ticket') {
+      if (
+        botConfig.ticketAdminRoleId &&
+        !interaction.member.roles.cache.has(botConfig.ticketAdminRoleId)
+      ) {
+        return interaction.reply({
+          content: 'Hanya staff dengan role Admin/Staff Ticket yang bisa meng-claim ticket ini.',
+          ephemeral: true,
+        });
+      }
+
+      const oldEmbed = interaction.message.embeds[0];
+      const updatedEmbed = EmbedBuilder.from(oldEmbed)
+        .setColor('#3fb950')
+        .addFields({ name: 'Ditangani Oleh', value: `${interaction.user}`, inline: true });
+
+      const updatedRow = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId('btn_claim_ticket')
+          .setLabel(`Di-claim oleh ${interaction.user.username}`)
+          .setStyle(ButtonStyle.Secondary)
+          .setDisabled(true),
+        new ButtonBuilder()
+          .setCustomId('btn_close_ticket')
+          .setLabel('Tutup Ticket')
+          .setStyle(ButtonStyle.Danger)
+      );
+
+      await interaction.update({ embeds: [updatedEmbed], components: [updatedRow] });
+      await interaction.followUp({ content: `Ticket ini sekarang ditangani oleh ${interaction.user}.` });
+      addLog('TICKET', `${interaction.user.tag} meng-claim #${interaction.channel.name}`);
+      return;
+    }
+
+    if (interaction.customId === 'btn_close_ticket') {
+      if (
+        botConfig.ticketAdminRoleId &&
+        !interaction.member.roles.cache.has(botConfig.ticketAdminRoleId)
+      ) {
+        return interaction.reply({
+          content: 'Hanya staff dengan role Admin/Staff Ticket yang bisa menutup ticket ini.',
+          ephemeral: true,
+        });
+      }
+
+      await interaction.reply('Ticket akan ditutup dalam 3 detik...');
+      addLog('TICKET', `${interaction.user.tag} menutup #${interaction.channel.name}`);
+      setTimeout(() => {
+        interaction.channel.delete().catch(() => {});
+      }, 3000);
+    }
+    return;
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId === 'modal_v_plain') {
+    const text = interaction.fields.getTextInputValue('v_plain_text').trim();
+    await interaction.channel.send(text);
+    addLog('PANEL (!v)', `Kirim chat biasa ke #${interaction.channel.name}`);
+    return interaction.reply({ content: 'Chat berhasil dikirim!', ephemeral: true });
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId === 'modal_v_dm') {
+    const targetInput = interaction.fields.getTextInputValue('v_dm_user').trim();
+    const title = interaction.fields.getTextInputValue('v_dm_title').trim();
+    const body = interaction.fields.getTextInputValue('v_dm_body').trim();
+
+    let member = interaction.guild.members.cache.get(targetInput);
+    if (!member) {
+      member = interaction.guild.members.cache.find(
+        (m) => m.user.username.toLowerCase() === targetInput.toLowerCase() || m.displayName.toLowerCase() === targetInput.toLowerCase()
+      );
+    }
+    if (!member) {
+      return interaction.reply({ content: `Member "${targetInput}" tidak ditemukan.`, ephemeral: true });
+    }
+    try {
+      if (title) {
+        const eb = new EmbedBuilder().setTitle(title).setDescription(body).setColor('#5865f2').setTimestamp();
+        await member.user.send({ embeds: [eb] });
+      } else {
+        await member.user.send(body);
+      }
+      addLog('DM (!v)', `Kirim PM ke ${member.user.tag}`);
+      return interaction.reply({ content: `DM berhasil dikirim ke ${member.user.tag}!`, ephemeral: true });
+    } catch (err) {
+      return interaction.reply({ content: `Gagal kirim DM: ${err.message}`, ephemeral: true });
+    }
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId === 'modal_v_send') {
+    const title = interaction.fields.getTextInputValue('v_title').trim();
+    const content = interaction.fields.getTextInputValue('v_content').trim();
+    if (title) {
+      const eb = new EmbedBuilder().setTitle(title).setDescription(content).setColor('#5865f2').setTimestamp();
+      await interaction.channel.send({ embeds: [eb] });
+    } else {
+      await interaction.channel.send(content);
+    }
+    addLog('PANEL (!v)', `Kirim pesan ke #${interaction.channel.name}`);
+    return interaction.reply({ content: 'Pesan berhasil dikirim ke channel ini!', ephemeral: true });
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId === 'modal_create_giveaway') {
+    const prize = interaction.fields.getTextInputValue('gw_prize');
+    const count = Math.max(1, Number(interaction.fields.getTextInputValue('gw_winners')) || 1);
+    const months = Number(interaction.fields.getTextInputValue('gw_months')) || 0;
+    const days = Number(interaction.fields.getTextInputValue('gw_days')) || 0;
+    const mins = Number(interaction.fields.getTextInputValue('gw_duration')) || 0;
+    const totalMins = Math.max(1, months * 30 * 24 * 60 + days * 24 * 60 + mins);
+    const startedAt = Date.now();
+    const endsAt = startedAt + totalMins * 60 * 1000;
+
+    const embed = new EmbedBuilder()
+      .setTitle(`🎉 GIVEAWAY: ${prize}`)
+      .setDescription(
+        `Hadiah: **${prize}**\nPemenang: **${count}**\nPeserta: **0**\nBerakhir: <t:${Math.floor(endsAt / 1000)}:R>`
+      )
+      .setColor('#a371f7')
+      .setTimestamp();
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('btn_join_giveaway')
+        .setLabel('Ikut Giveaway 🎉')
+        .setStyle(ButtonStyle.Primary)
+    );
+
+    const msg = await interaction.channel.send({ embeds: [embed], components: [row] });
+    if (!botConfig.giveaways) botConfig.giveaways = [];
+    botConfig.giveaways.push({
+      id: msg.id,
+      channelId: interaction.channel.id,
+      messageId: msg.id,
+      prize,
+      winnerCount: count,
+      startedAt,
+      endsAt,
+      participants: [],
+      winners: [],
+      ended: false,
+    });
+    saveConfig(botConfig);
+    addLog('GIVEAWAY', `Mulai "${prize}" via !d (${count} pemenang, ${totalMins} menit)`);
+    return interaction.reply({ content: `Giveaway **${prize}** berhasil dibuat di channel ini!`, ephemeral: true });
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId === 'modal_create_ticket') {
+    const guild = interaction.guild;
+    const safeName = interaction.user.username.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'user';
+    const channelName = `ticket-${safeName}`;
+
+    const keperluan = interaction.fields.getTextInputValue('ticket_keperluan');
+    const nick = interaction.fields.getTextInputValue('ticket_nick');
+    const keluhan = interaction.fields.getTextInputValue('ticket_keluhan');
+    const tambahan = interaction.fields.getTextInputValue('ticket_tambahan') || '-';
+
+    try {
+      const overwrites = [
+        {
+          id: guild.roles.everyone.id,
+          deny: [PermissionFlagsBits.ViewChannel],
+        },
+        {
+          id: interaction.user.id,
+          allow: [
+            PermissionFlagsBits.ViewChannel,
+            PermissionFlagsBits.SendMessages,
+            PermissionFlagsBits.ReadMessageHistory,
+          ],
+        },
+        {
+          id: client.user.id,
+          allow: [
+            PermissionFlagsBits.ViewChannel,
+            PermissionFlagsBits.SendMessages,
+            PermissionFlagsBits.ManageChannels,
+          ],
+        },
+      ];
+
+      if (botConfig.ticketAdminRoleId) {
+        overwrites.push({
+          id: botConfig.ticketAdminRoleId,
+          allow: [
+            PermissionFlagsBits.ViewChannel,
+            PermissionFlagsBits.SendMessages,
+            PermissionFlagsBits.ReadMessageHistory,
+          ],
+        });
+      }
+
+      const ticketChannel = await guild.channels.create({
+        name: channelName,
+        type: ChannelType.GuildText,
+        permissionOverwrites: overwrites,
+      });
+
+      const embed = new EmbedBuilder()
+        .setTitle('Ticket Baru Dibuat')
+        .setDescription(`Halo ${interaction.user}, staff akan segera memeriksa laporan kamu.`)
+        .addFields(
+          { name: 'Keperluan', value: keperluan, inline: true },
+          { name: 'Nickname Roblox', value: nick, inline: true },
+          { name: 'Keluhan / Detail', value: keluhan, inline: false },
+          { name: 'Kronologi / Info Tambahan', value: tambahan, inline: false }
+        )
+        .setColor('#5865f2')
+        .setTimestamp();
+
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId('btn_claim_ticket')
+          .setLabel('Claim Ticket')
+          .setStyle(ButtonStyle.Success),
+        new ButtonBuilder()
+          .setCustomId('btn_close_ticket')
+          .setLabel('Tutup Ticket')
+          .setStyle(ButtonStyle.Danger)
+      );
+
+      await ticketChannel.send({ embeds: [embed], components: [row] });
+      addLog('TICKET', `${interaction.user.tag} (${nick}) membuat #${channelName}`);
+      return interaction.reply({
+        content: `Ticket kamu sudah dibuat: ${ticketChannel}`,
+        ephemeral: true,
+      });
+    } catch (err) {
+      return interaction.reply({ content: `Gagal membuat ticket: ${err.message}`, ephemeral: true });
+    }
+  }
+});
+
+// API: Status, daftar channel, role, & member untuk panel
+app.get('/api/status', (req, res) => {
+  if (!client.isReady()) {
+    return res.json({ ready: false, tag: null, channels: [], roles: [], members: [], logs: recentLogs });
+  }
+
+  const channels = [];
+  const roles = [];
+  const members = [];
+  client.guilds.cache.forEach((guild) => {
+    guild.channels.cache.forEach((ch) => {
+      if (ch.isTextBased() && !ch.isThread()) {
+        channels.push({
+          id: ch.id,
+          name: `${guild.name} / #${ch.name}`,
+        });
+      }
+    });
+    guild.roles.cache.forEach((role) => {
+      if (role.name !== '@everyone' && !role.managed) {
+        roles.push({
+          id: role.id,
+          name: `${guild.name} / @${role.name}`,
+          rawName: role.name,
+          position: role.position,
+        });
+      }
+    });
+    guild.members.cache.forEach((member) => {
+      if (!member.user.bot) {
+        members.push({
+          id: member.id,
+          name: member.displayName || member.user.username,
+          tag: member.user.username,
+        });
+      }
+    });
+  });
+
+  roles.sort((a, b) => b.position - a.position);
+
+  const giveawaysWithParticipants = (botConfig.giveaways || []).map((gw) => ({
+    ...gw,
+    participantsList: (gw.participants || []).map((uid) => {
+      const m = members.find((x) => x.id === uid);
+      const u = client.users.cache.get(uid);
+      return {
+        id: uid,
+        name: m ? m.name : u ? u.username : uid,
+        tag: m ? m.tag : u ? u.username : uid,
+      };
+    }),
+  }));
+
+  res.json({
+    ready: true,
+    tag: client.user.tag,
+    channels,
+    roles,
+    members,
+    ticketAdminRoleId: botConfig.ticketAdminRoleId,
+    viewCmd: botConfig.viewCmd || '!v',
+    viewAllowedRoleIds: botConfig.viewAllowedRoleIds || [],
+    giveaways: giveawaysWithParticipants,
+    giveawaySettings: botConfig.giveawaySettings,
+    logs: recentLogs,
+  });
+});
+
+// Helper bangun payload pesan (teks, embed, media, tombol)
+function buildMessagePayload({ content, embed, buttons }) {
+  const hasEmbed =
+    embed &&
+    (embed.title ||
+      embed.description ||
+      embed.imageUrl ||
+      embed.imageData ||
+      embed.thumbnailUrl ||
+      embed.footer ||
+      embed.authorName ||
+      (Array.isArray(embed.fields) && embed.fields.length > 0));
+
+  const payload = {};
+  if (content) payload.content = content;
+
+  if (hasEmbed) {
+    const eb = new EmbedBuilder();
+    if (embed.authorName) {
+      eb.setAuthor({
+        name: embed.authorName,
+        iconURL: embed.authorIconUrl || undefined,
+      });
+    }
+    if (embed.title) eb.setTitle(embed.title);
+    if (embed.url) eb.setURL(embed.url);
+    if (embed.description) eb.setDescription(embed.description);
+    if (embed.color) eb.setColor(embed.color);
+    if (embed.thumbnailUrl) eb.setThumbnail(embed.thumbnailUrl);
+    if (embed.imageData && embed.imageData.startsWith('data:image/')) {
+      const isGif = embed.imageData.startsWith('data:image/gif');
+      const fname = isGif ? 'banner.gif' : 'banner.png';
+      const buf = Buffer.from(embed.imageData.split(',')[1], 'base64');
+      payload.files = [new AttachmentBuilder(buf, { name: fname })];
+      eb.setImage(`attachment://${fname}`);
+    } else if (embed.imageData && embed.imageData.startsWith('data:video/')) {
+      const buf = Buffer.from(embed.imageData.split(',')[1], 'base64');
+      payload.files = [new AttachmentBuilder(buf, { name: 'video.mp4' })];
+    } else if (embed.imageUrl) {
+      eb.setImage(embed.imageUrl);
+    }
+    if (Array.isArray(embed.fields) && embed.fields.length > 0) {
+      const validFields = embed.fields
+        .filter((f) => f.name && f.value)
+        .slice(0, 25)
+        .map((f) => ({ name: f.name, value: f.value, inline: Boolean(f.inline) }));
+      if (validFields.length) eb.addFields(validFields);
+    }
+    if (embed.footer) {
+      eb.setFooter({
+        text: embed.footer,
+        iconURL: embed.footerIconUrl || undefined,
+      });
+    }
+    if (embed.timestamp !== false) eb.setTimestamp();
+    payload.embeds = [eb];
+  }
+
+  if (Array.isArray(buttons) && buttons.length > 0) {
+    const validBtns = buttons
+      .filter((b) => b.label && b.url && /^https?:\/\//i.test(b.url))
+      .slice(0, 5);
+    if (validBtns.length > 0) {
+      const row = new ActionRowBuilder().addComponents(
+        validBtns.map((b) =>
+          new ButtonBuilder()
+            .setLabel(b.label.slice(0, 80))
+            .setURL(b.url)
+            .setStyle(ButtonStyle.Link)
+        )
+      );
+      payload.components = [row];
+    }
+  }
+
+  return payload;
+}
+
+// API: Kirim pesan (teks &/atau embed) dari panel ke channel Discord
+app.post('/api/send', async (req, res) => {
+  const { channelId, content, embed, buttons } = req.body;
+  if (!channelId || (!content && !embed)) {
+    return res.status(400).json({ error: 'channelId dan minimal content atau embed wajib diisi' });
+  }
+
+  try {
+    const channel = await client.channels.fetch(channelId);
+    if (!channel || !channel.isTextBased()) {
+      return res.status(404).json({ error: 'Channel tidak ditemukan' });
+    }
+
+    const payload = buildMessagePayload({ content, embed, buttons });
+    if (embed && embed.mediaPosition === 'below' && payload.files && payload.embeds) {
+      const files = payload.files;
+      delete payload.files;
+      await channel.send(payload);
+      await channel.send({ files });
+    } else {
+      await channel.send(payload);
+    }
+    addLog('PANEL', `Kirim ke #${channel.name}: ${embed?.title || content || 'Embed'}`);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// API: Kirim DM (PM) ke member tertentu (teks biasa &/atau embed)
+app.post('/api/dm', async (req, res) => {
+  const { userId, content, embed, buttons } = req.body;
+  if (!userId || (!content && !embed)) {
+    return res.status(400).json({ error: 'userId dan minimal content atau embed wajib diisi' });
+  }
+
+  try {
+    const user = await client.users.fetch(userId);
+    if (!user) return res.status(404).json({ error: 'User tidak ditemukan' });
+
+    const payload = buildMessagePayload({ content, embed, buttons });
+    await user.send(payload);
+    addLog('DM', `Kirim PM ke ${user.tag}: ${embed?.title || content || 'Embed'}`);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: `Gagal kirim DM (mungkin DM user dikunci): ${err.message}` });
+  }
+});
+
+// API: Simpan command & role yang diizinkan menggunakan command view panel
+app.post('/api/panel/view-roles', (req, res) => {
+  const { viewCmd, allowedRoleIds } = req.body;
+  botConfig.viewCmd = (viewCmd || '!v').trim();
+  botConfig.viewAllowedRoleIds = Array.isArray(allowedRoleIds) ? allowedRoleIds : [];
+  saveConfig(botConfig);
+  addLog('PANEL', `Update command ${botConfig.viewCmd} (${botConfig.viewAllowedRoleIds.length} role)`);
+  res.json({ ok: true });
+});
+
+// API: Kirim Panel Ticket ke channel & simpan role admin ticket
+app.post('/api/panel/ticket', async (req, res) => {
+  const { channelId, adminRoleId, title, description } = req.body;
+  if (!channelId) return res.status(400).json({ error: 'channelId wajib diisi' });
+
+  try {
+    const channel = await client.channels.fetch(channelId);
+    if (!channel || !channel.isTextBased()) {
+      return res.status(404).json({ error: 'Channel tidak ditemukan' });
+    }
+
+    if (adminRoleId) {
+      botConfig.ticketAdminRoleId = adminRoleId;
+      saveConfig(botConfig);
+    }
+
+    const embed = new EmbedBuilder()
+      .setTitle(title || 'Pusat Bantuan / Ticket')
+      .setDescription(description || 'Klik tombol di bawah ini untuk membuat ticket baru dengan staff.')
+      .setColor('#5865f2');
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('btn_create_ticket')
+        .setLabel('Buat Ticket')
+        .setStyle(ButtonStyle.Primary)
+    );
+
+    await channel.send({ embeds: [embed], components: [row] });
+    addLog('PANEL', `Kirim Panel Ticket ke #${channel.name}`);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Helper Giveaway: Roll & Reroll
+async function finishGiveaway(giveawayId, auto = false) {
+  const list = botConfig.giveaways || [];
+  const gw = giveawayId ? list.find((g) => g.id === giveawayId) : list[list.length - 1];
+  if (!gw) return { ok: false, error: 'Tidak ada giveaway.' };
+  if (gw.ended && auto) return { ok: false, error: 'Sudah berakhir.' };
+
+  gw.ended = true;
+  const pool = [...gw.participants];
+  const winners = [];
+  for (let i = 0; i < gw.winnerCount && pool.length > 0; i++) {
+    const idx = Math.floor(Math.random() * pool.length);
+    winners.push(pool.splice(idx, 1)[0]);
+  }
+  gw.winners = winners;
+  saveConfig(botConfig);
+
+  try {
+    const ch = await client.channels.fetch(gw.channelId);
+    const winnerText = winners.length ? winners.map((id) => `<@${id}>`).join(', ') : 'Tidak ada peserta';
+    const msg = await ch.messages.fetch(gw.messageId).catch(() => null);
+    if (msg) {
+      const endedEmbed = EmbedBuilder.from(msg.embeds[0])
+        .setColor('#3fb950')
+        .setDescription(
+          `Hadiah: **${gw.prize}**\nPemenang: ${winnerText}\nTotal Peserta: **${gw.participants.length}**\nStatus: **Selesai**`
+        );
+      await msg.edit({ embeds: [endedEmbed], components: [] });
+    }
+    await ch.send(`🎉 **Giveaway Selesai!**\nHadiah: **${gw.prize}**\nSelamat kepada pemenang: ${winnerText}!`);
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+  addLog('GIVEAWAY', `Selesai "${gw.prize}" | Pemenang: ${winners.length}`);
+  setTimeout(async () => {
+    try {
+      const ch = await client.channels.fetch(gw.channelId);
+      const msg = await ch.messages.fetch(gw.messageId).catch(() => null);
+      if (msg) await msg.delete().catch(() => {});
+    } catch (_) {}
+    botConfig.giveaways = (botConfig.giveaways || []).filter((g) => g.id !== gw.id);
+    saveConfig(botConfig);
+  }, 2000);
+  return { ok: true, winners };
+}
+
+async function rerollGiveaway(giveawayId) {
+  const list = botConfig.giveaways || [];
+  const gw = giveawayId ? list.find((g) => g.id === giveawayId) : list[list.length - 1];
+  if (!gw) return { ok: false, error: 'Tidak ada giveaway.' };
+  if (!gw.participants.length) return { ok: false, error: 'Belum ada peserta yang masuk.' };
+
+  const newWinner = gw.participants[Math.floor(Math.random() * gw.participants.length)];
+  gw.ended = true;
+  gw.winners = [newWinner];
+  saveConfig(botConfig);
+
+  try {
+    const ch = await client.channels.fetch(gw.channelId);
+    await ch.send(`🎲 **Reroll Giveaway!**\nHadiah: **${gw.prize}**\nPemenang baru: <@${newWinner}>! Selamat!`);
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+  addLog('GIVEAWAY', `Reroll "${gw.prize}" -> <@${newWinner}>`);
+  return { ok: true, winner: newWinner };
+}
+
+setInterval(() => {
+  const list = botConfig.giveaways || [];
+  list.forEach((gw) => {
+    if (!gw.ended && Date.now() >= gw.endsAt) {
+      finishGiveaway(gw.id, true);
+    }
+  });
+}, 5000);
+
+// API: Buat Giveaway baru
+app.post('/api/giveaway/create', async (req, res) => {
+  const { channelId, prize, winnerCount, durationMonths, durationDays, durationMinutes } = req.body;
+  if (!channelId || !prize) {
+    return res.status(400).json({ error: 'channelId dan prize wajib diisi' });
+  }
+
+  try {
+    const channel = await client.channels.fetch(channelId);
+    if (!channel || !channel.isTextBased()) {
+      return res.status(404).json({ error: 'Channel tidak ditemukan' });
+    }
+
+    const startedAt = Date.now();
+    const totalMins = Math.max(
+      1,
+      (Number(durationMonths) || 0) * 30 * 24 * 60 +
+        (Number(durationDays) || 0) * 24 * 60 +
+        (Number(durationMinutes) || 0)
+    );
+    const endsAt = startedAt + totalMins * 60 * 1000;
+    const count = Math.max(1, Number(winnerCount) || 1);
+
+    const embed = new EmbedBuilder()
+      .setTitle(`🎉 GIVEAWAY: ${prize}`)
+      .setDescription(
+        `Hadiah: **${prize}**\nPemenang: **${count}**\nPeserta: **0**\nBerakhir: <t:${Math.floor(endsAt / 1000)}:R>`
+      )
+      .setColor('#a371f7')
+      .setTimestamp();
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('btn_join_giveaway')
+        .setLabel('Ikut Giveaway 🎉')
+        .setStyle(ButtonStyle.Primary)
+    );
+
+    const msg = await channel.send({ embeds: [embed], components: [row] });
+    const newGw = {
+      id: msg.id,
+      channelId,
+      messageId: msg.id,
+      prize,
+      winnerCount: count,
+      startedAt,
+      endsAt,
+      participants: [],
+      winners: [],
+      ended: false,
+    };
+    if (!botConfig.giveaways) botConfig.giveaways = [];
+    botConfig.giveaways.push(newGw);
+    saveConfig(botConfig);
+    addLog('GIVEAWAY', `Mulai "${prize}" (${count} pemenang, ${totalMins} menit)`);
+    res.json({ ok: true, giveaway: newGw });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// API: Edit Giveaway yang sedang berjalan tanpa mengakhirinya
+app.post('/api/giveaway/edit', async (req, res) => {
+  const { giveawayId, prize, winnerCount, durationMonths, durationDays, durationMinutes } = req.body;
+  const list = botConfig.giveaways || [];
+  const gw = list.find((g) => g.id === giveawayId);
+  if (!gw) return res.status(404).json({ error: 'Giveaway tidak ditemukan.' });
+
+  if (prize && prize.trim()) gw.prize = prize.trim();
+  if (winnerCount && Number(winnerCount) >= 1) gw.winnerCount = Number(winnerCount);
+
+  const extraMins =
+    (Number(durationMonths) || 0) * 30 * 24 * 60 +
+    (Number(durationDays) || 0) * 24 * 60 +
+    (Number(durationMinutes) || 0);
+  if (extraMins > 0) {
+    gw.endsAt = Date.now() + extraMins * 60 * 1000;
+  }
+
+  saveConfig(botConfig);
+
+  try {
+    const ch = await client.channels.fetch(gw.channelId);
+    const msg = await ch.messages.fetch(gw.messageId).catch(() => null);
+    if (msg && !gw.ended) {
+      const updatedEmbed = EmbedBuilder.from(msg.embeds[0])
+        .setTitle(`🎉 GIVEAWAY: ${gw.prize}`)
+        .setDescription(
+          `Hadiah: **${gw.prize}**\nPemenang: **${gw.winnerCount}**\nPeserta: **${gw.participants.length}**\nBerakhir: <t:${Math.floor(gw.endsAt / 1000)}:R>`
+        );
+      await msg.edit({ embeds: [updatedEmbed] });
+    }
+  } catch (_) {}
+
+  addLog('GIVEAWAY', `Edit "${gw.prize}" (${gw.winnerCount} pemenang)`);
+  res.json({ ok: true, giveaway: gw });
+});
+
+// API: Roll & Reroll Giveaway dari panel
+app.post('/api/giveaway/roll', async (req, res) => {
+  const result = await finishGiveaway(req.body && req.body.giveawayId, false);
+  if (!result.ok) return res.status(400).json(result);
+  res.json(result);
+});
+
+app.post('/api/giveaway/reroll', async (req, res) => {
+  const result = await rerollGiveaway(req.body && req.body.giveawayId);
+  if (!result.ok) return res.status(400).json(result);
+  res.json(result);
+});
+
+// API: Keluarkan paksa peserta dari Giveaway
+app.post('/api/giveaway/kick', async (req, res) => {
+  const { giveawayId, userId } = req.body;
+  const list = botConfig.giveaways || [];
+  const gw = giveawayId ? list.find((g) => g.id === giveawayId) : list[list.length - 1];
+  if (!gw) return res.status(400).json({ error: 'Tidak ada giveaway.' });
+  if (!userId) return res.status(400).json({ error: 'userId wajib diisi.' });
+
+  gw.participants = gw.participants.filter((id) => id !== userId);
+  saveConfig(botConfig);
+
+  try {
+    const ch = await client.channels.fetch(gw.channelId);
+    const msg = await ch.messages.fetch(gw.messageId).catch(() => null);
+    if (msg && !gw.ended) {
+      const updatedEmbed = EmbedBuilder.from(msg.embeds[0]).setDescription(
+        `Hadiah: **${gw.prize}**\nPemenang: **${gw.winnerCount}**\nPeserta: **${gw.participants.length}**\nBerakhir: <t:${Math.floor(gw.endsAt / 1000)}:R>`
+      );
+      await msg.edit({ embeds: [updatedEmbed] });
+    }
+  } catch (_) {}
+
+  addLog('GIVEAWAY', `Keluarkan paksa ${userId} dari "${gw.prize}"`);
+  res.json({ ok: true });
+});
+
+// API: Simpan setting command & role Giveaway
+app.post('/api/giveaway/settings', (req, res) => {
+  const { rollCmd, rerollCmd, menuCmd, allowedRoleIds } = req.body;
+  botConfig.giveawaySettings = {
+    rollCmd: (rollCmd || '!roll').trim(),
+    rerollCmd: (rerollCmd || '!rel').trim(),
+    menuCmd: (menuCmd || '!d').trim(),
+    allowedRoleIds: Array.isArray(allowedRoleIds) ? allowedRoleIds : [],
+  };
+  saveConfig(botConfig);
+  addLog('GIVEAWAY', `Update settings (${botConfig.giveawaySettings.rollCmd} / ${botConfig.giveawaySettings.rerollCmd})`);
+  res.json({ ok: true });
+});
+
+app.listen(PORT, () => {
+  console.log(`Panel berjalan di http://localhost:${PORT}`);
+});
+
+client.login(process.env.DISCORD_TOKEN);
