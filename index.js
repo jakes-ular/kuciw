@@ -1056,6 +1056,9 @@ app.post('/api/submission/status', async (req, res) => {
   const list = botConfig.submissions || [];
   const sub = list.find((s) => s.id === id);
   if (!sub) return res.status(404).json({ error: 'Data tidak ditemukan.' });
+  if (sub.status === 'approved' || sub.status === 'rejected') {
+    return res.status(400).json({ error: 'Status sudah final dan tidak bisa diubah lagi.' });
+  }
 
   sub.status = status || 'review';
   sub.note = (note || '').trim();

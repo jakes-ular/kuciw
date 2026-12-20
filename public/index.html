@@ -1203,12 +1203,16 @@
                     <strong>Isi:</strong> ${s.detail}
                     ${s.note ? `<br/><strong>Note Admin:</strong> ${s.note}` : ''}
                   </div>
-                  <input type="text" id="subNote_${s.id}" placeholder="Tambahkan note untuk pelapor/pengirim (opsional)..." value="${s.note || ''}" style="margin-bottom:8px;" />
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <button class="btn-sec" onclick="updateSubmissionStatus('${s.id}', 'review')">🔍 Ditinjau</button>
-                    <button class="btn-sec" style="background:#238636;border-color:#2ea043;" onclick="updateSubmissionStatus('${s.id}', 'approved')">✅ Setujui</button>
-                    <button class="btn-sec" style="background:#da3633;border-color:#f85149;" onclick="updateSubmissionStatus('${s.id}', 'rejected')">❌ Tolak</button>
-                  </div>
+                  ${
+                    s.status === 'approved' || s.status === 'rejected'
+                      ? '<div style="font-size:12px;color:#8b949e;">Status sudah final dan terkunci.</div>'
+                      : `<input type="text" id="subNote_${s.id}" placeholder="Tambahkan note untuk pelapor/pengirim (opsional)..." value="${s.note || ''}" style="margin-bottom:8px;" />
+                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                           <button class="btn-sec" onclick="updateSubmissionStatus('${s.id}', 'review')">🔍 Ditinjau</button>
+                           <button class="btn-sec" style="background:#238636;border-color:#2ea043;" onclick="updateSubmissionStatus('${s.id}', 'approved')">✅ Setujui</button>
+                           <button class="btn-sec" style="background:#da3633;border-color:#f85149;" onclick="updateSubmissionStatus('${s.id}', 'rejected')">❌ Tolak</button>
+                         </div>`
+                  }
                 </div>`;
             })
             .join('');
