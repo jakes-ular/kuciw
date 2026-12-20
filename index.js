@@ -89,6 +89,7 @@ client.once('clientReady', async () => {
     await guild.members.fetch().catch(() => {});
     await guild.commands.set([
       { name: 'giveaway', description: 'Buka menu giveaway (privat)' },
+      { name: '1', description: 'Buka Bot Control Panel (privat)' },
     ]).catch(() => {});
   }
 });
@@ -173,6 +174,24 @@ client.on('messageCreate', async (message) => {
 
 // Handler Tombol, Slash Command & Modal
 client.on('interactionCreate', async (interaction) => {
+  if (interaction.isChatInputCommand() && interaction.commandName === '1') {
+    const allowed = botConfig.viewAllowedRoleIds || [];
+    if (allowed.length > 0 && !interaction.member.roles.cache.some((r) => allowed.includes(r.id))) {
+      return interaction.reply({ content: 'Kamu tidak memiliki izin untuk membuka panel ini.', ephemeral: true });
+    }
+    const gwCount = (botConfig.giveaways || []).length;
+    const embed = new EmbedBuilder()
+      .setTitle('🛠️ Bot Control Panel (/1)')
+      .setDescription(
+        `• **Status Bot:** Online\n• **Giveaway Aktif:** ${gwCount}\n• **Channel Saat Ini:** ${interaction.channel}\n\nKlik tombol di bawah untuk membuka dashboard:`
+      )
+      .setColor('#5865f2');
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setLabel('🌐 Buka Web Dashboard').setStyle(ButtonStyle.Link).setURL(PUBLIC_URL)
+    );
+    return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
+  }
+
   if (interaction.isChatInputCommand() && interaction.commandName === 'giveaway') {
     const gs = botConfig.giveawaySettings || { rollCmd: '!roll', rerollCmd: '!rel', menuCmd: '!d', allowedRoleIds: [] };
     const allowed = gs.allowedRoleIds || [];
