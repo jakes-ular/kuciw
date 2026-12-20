@@ -94,8 +94,17 @@ function isAdminAuthed(req) {
   const cookie = req.headers.cookie || '';
   const match = cookie.match(/admin_auth=([^;]+)/);
   if (!match) return false;
-  const session = oauthSessions.get(decodeURIComponent(match[1]));
-  return Boolean(session && Date.now() < session.expiresAt);
+  const sid = decodeURIComponent(match[1]);
+  const sessions = botConfig.oauthSessions || {};
+  const session = sessions[sid];
+  if (!session || Date.now() >= session.expiresAt) {
+    if (session) {
+      delete sessions[sid];
+      saveConfig(botConfig);
+    }
+    return false;
+  }
+  return true;
 }
 
 function requireAdmin(req, res, next) {
@@ -149,13 +158,15 @@ app.get('/auth/discord/callback', async (req, res) => {
     const avatarUrl = user.avatar
       ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png`
       : 'https://cdn.discordapp.com/embed/avatars/0.png';
-    oauthSessions.set(sessionId, {
+    if (!botConfig.oauthSessions) botConfig.oauthSessions = {};
+    botConfig.oauthSessions[sessionId] = {
       userId: user.id,
       userTag: user.global_name || user.username,
       avatarUrl,
-      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-    });
-    res.setHeader('Set-Cookie', `admin_auth=${sessionId}; Path=/; HttpOnly; SameSite=Lax`);
+      expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    };
+    saveConfig(botConfig);
+    res.setHeader('Set-Cookie', `admin_auth=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
     res.redirect('/');
   } catch (_) {
     res.redirect('/?denied=1');
@@ -1059,7 +1070,8 @@ app.get('/api/status', requireAdmin, (req, res) => {
 
   const cookie = req.headers.cookie || '';
   const match = cookie.match(/admin_auth=([^;]+)/);
-  const currentUser = match ? oauthSessions.get(decodeURIComponent(match[1])) || null : null;
+  const sid = match ? decodeURIComponent(match[1]) : null;
+  const currentUser = sid && botConfig.oauthSessions ? botConfig.oauthSessions[sid] || null : null;
 
   res.json({
     ready: true,
