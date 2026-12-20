@@ -1134,7 +1134,11 @@
             .map(
               (m) =>
                 `<div class="log-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                  <div><span class="badge">${m.time}</span><strong>${m.userTag}</strong>: ${m.content}</div>
+                  <div>
+                    <span class="badge">${m.time}</span>
+                    <span class="badge" style="background:${m.replied ? '#238636' : '#9e6a03'};color:#fff;">${m.replied ? 'Sudah Dibalas' : 'Belum Dibalas'}</span>
+                    <strong>${m.userTag}</strong>: ${m.content}
+                  </div>
                   <div style="display:flex;gap:6px;flex-shrink:0;">
                     <button class="btn-sec" onclick="replyToDm('${m.userId}')">Balas</button>
                     <button class="btn-del" style="margin:0;padding:4px 10px;font-size:12px;" onclick="deleteDm('${m.id}', false)">Hapus</button>

@@ -116,6 +116,7 @@ client.on('messageCreate', async (message) => {
       userId: message.author.id,
       userTag: message.author.tag,
       content: text,
+      replied: false,
     });
     if (dmInbox.length > 50) dmInbox.pop();
     addLog('DM MASUK', `${message.author.tag}: ${text}`);
@@ -943,6 +944,9 @@ app.post('/api/dm', async (req, res) => {
 
     const payload = buildMessagePayload({ content, embed, buttons });
     await user.send(payload);
+    dmInbox.forEach((m) => {
+      if (m.userId === userId) m.replied = true;
+    });
     addLog('DM', `Kirim PM ke ${user.tag}: ${embed?.title || content || 'Embed'}`);
     res.json({ ok: true });
   } catch (err) {
