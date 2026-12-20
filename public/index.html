@@ -136,6 +136,13 @@
   </div>
   <aside class="sidebar">
     <div>
+      <div id="currentUserBox" style="display:none;align-items:center;gap:10px;padding:8px 10px;background:#0d1117;border:1px solid #30363d;border-radius:8px;margin-bottom:12px;">
+        <img id="currentUserAvatar" src="" style="width:32px;height:32px;border-radius:50%;object-fit:cover;" />
+        <div style="overflow:hidden;">
+          <div id="currentUserNick" style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+          <div style="font-size:11px;color:#8b949e;">Admin</div>
+        </div>
+      </div>
       <h1>Bot Control Panel</h1>
       <div class="status">
         <span id="dot" class="dot"></span>
@@ -150,13 +157,13 @@
       <button class="tab-btn" onclick="switchTab('pageDmInbox', this)">DM Masuk <span id="dmBadge" style="display:none;background:#da3633;color:#fff;padding:1px 7px;border-radius:10px;font-size:11px;margin-left:6px;">0</span></button>
       <button class="tab-btn" onclick="switchTab('pageSubmissions', this)">Report & Saran <span id="subBadge" style="display:none;background:#d29922;color:#fff;padding:1px 7px;border-radius:10px;font-size:11px;margin-left:6px;">0</span></button>
 
-      <div style="font-size:11px;font-weight:700;color:#8b949e;text-transform:uppercase;padding:12px 12px 2px;letter-spacing:0.5px;">Event & Komunitas</div>
+      <div style="border-top:1px solid #30363d;margin-top:8px;padding-top:12px;font-size:11px;font-weight:700;color:#8b949e;text-transform:uppercase;padding-left:12px;letter-spacing:0.5px;">Event & Komunitas</div>
       <button class="tab-btn" onclick="switchTab('pageGiveawayList', this)">Giveaway Aktif</button>
       <button class="tab-btn" onclick="switchTab('pageGiveaway', this)">Buat Giveaway</button>
       <button class="tab-btn" onclick="switchTab('pageTicket', this)">Panel Ticket</button>
       <button class="tab-btn" onclick="switchTab('pageTrading', this)">Panel Trading</button>
 
-      <div style="font-size:11px;font-weight:700;color:#8b949e;text-transform:uppercase;padding:12px 12px 2px;letter-spacing:0.5px;">Admin & Sistem</div>
+      <div style="border-top:1px solid #30363d;margin-top:8px;padding-top:12px;font-size:11px;font-weight:700;color:#8b949e;text-transform:uppercase;padding-left:12px;letter-spacing:0.5px;">Admin & Sistem</div>
       <button class="tab-btn" onclick="switchTab('pageRole', this)">Kelola Role</button>
       <button class="tab-btn" onclick="switchTab('pageViewAccess', this)">Akses Command !v</button>
       <button class="tab-btn" onclick="switchTab('pageLogs', this)">Log Aktivitas</button>
@@ -1238,6 +1245,11 @@
           return;
         }
         const data = await res.json();
+        if (data.currentUser) {
+          document.getElementById('currentUserBox').style.display = 'flex';
+          document.getElementById('currentUserAvatar').src = data.currentUser.avatarUrl;
+          document.getElementById('currentUserNick').textContent = data.currentUser.userTag;
+        }
         cachedRoles = data.roles || [];
         cachedMembers = data.members || [];
 

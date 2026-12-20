@@ -146,9 +146,13 @@ app.get('/auth/discord/callback', async (req, res) => {
     if (!allowed) return res.redirect('/?denied=1');
 
     const sessionId = crypto.randomBytes(24).toString('hex');
+    const avatarUrl = user.avatar
+      ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png`
+      : 'https://cdn.discordapp.com/embed/avatars/0.png';
     oauthSessions.set(sessionId, {
       userId: user.id,
-      userTag: user.username,
+      userTag: user.global_name || user.username,
+      avatarUrl,
       expiresAt: Date.now() + 24 * 60 * 60 * 1000,
     });
     res.setHeader('Set-Cookie', `admin_auth=${sessionId}; Path=/; HttpOnly; SameSite=Lax`);
@@ -1053,9 +1057,14 @@ app.get('/api/status', requireAdmin, (req, res) => {
     }),
   }));
 
+  const cookie = req.headers.cookie || '';
+  const match = cookie.match(/admin_auth=([^;]+)/);
+  const currentUser = match ? oauthSessions.get(decodeURIComponent(match[1])) || null : null;
+
   res.json({
     ready: true,
     tag: client.user.tag,
+    currentUser,
     channels,
     roles,
     members,
