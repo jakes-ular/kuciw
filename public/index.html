@@ -1581,6 +1581,7 @@
         }
 
         const subs = data.submissions || [];
+        cachedSubmissions = subs;
         const pendingSubs = subs.filter((s) => s.status === 'pending').length;
         const subBadge = document.getElementById('subBadge');
         if (pendingSubs > 0) {
@@ -1590,50 +1591,7 @@
           subBadge.style.display = 'none';
         }
 
-        const subEl = document.getElementById('submissionsList');
-        const isTypingNote = document.activeElement && document.activeElement.id && document.activeElement.id.startsWith('subNote_');
-        if (!isTypingNote && subs.length) {
-          const stMap = {
-            pending: { label: 'Baru', bg: '#6e7681' },
-            review: { label: 'Ditinjau', bg: '#9e6a03' },
-            approved: { label: 'Disetujui', bg: '#238636' },
-            rejected: { label: 'Ditolak', bg: '#da3633' },
-          };
-          subEl.innerHTML = subs
-            .map((s) => {
-              const st = stMap[s.status] || stMap.pending;
-              const typeBadge = s.type === 'report' ? '🚨 Report Player' : '💡 Suggestion';
-              return `
-                <div style="border:1px solid #30363d;border-radius:8px;padding:12px;background:#0d1117;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                    <div>
-                      <span class="badge">${typeBadge}</span>
-                      <span class="badge" style="background:${st.bg};color:#fff;">${st.label}</span>
-                      <strong style="font-size:13px;">${s.discordNick}</strong>
-                    </div>
-                    <button class="btn-del" style="margin:0;padding:4px 10px;font-size:12px;" onclick="deleteSubmission('${s.id}', false)">Hapus</button>
-                  </div>
-                  <div style="font-size:13px;color:#dbdee1;line-height:1.5;margin-bottom:8px;">
-                    <strong>Nick Roblox:</strong> ${s.robloxNick} ${s.type === 'report' ? `| <strong>Pelanggar:</strong> ${s.target}` : ''}<br/>
-                    <strong>Isi:</strong> ${s.detail}
-                    ${s.note ? `<br/><strong>Note Admin:</strong> ${s.note}` : ''}
-                  </div>
-                  ${
-                    s.status === 'approved' || s.status === 'rejected'
-                      ? '<div style="font-size:12px;color:#8b949e;">Status sudah final dan terkunci.</div>'
-                      : `<input type="text" id="subNote_${s.id}" placeholder="Tambahkan note untuk pelapor/pengirim (opsional)..." value="${s.note || ''}" style="margin-bottom:8px;" />
-                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                           <button class="btn-sec" onclick="updateSubmissionStatus('${s.id}', 'review')">🔍 Ditinjau</button>
-                           <button class="btn-sec" style="background:#238636;border-color:#2ea043;" onclick="updateSubmissionStatus('${s.id}', 'approved')">✅ Setujui</button>
-                           <button class="btn-sec" style="background:#da3633;border-color:#f85149;" onclick="updateSubmissionStatus('${s.id}', 'rejected')">❌ Tolak</button>
-                         </div>`
-                  }
-                </div>`;
-            })
-            .join('');
-        } else if (!isTypingNote) {
-          subEl.innerHTML = '<div style="font-size:13px;color:#8b949e;">Belum ada report atau saran masuk.</div>';
-        }
+        renderSubmissions();
 
         const inboxEl = document.getElementById('dmInboxList');
         if (data.dmInbox && data.dmInbox.length) {
