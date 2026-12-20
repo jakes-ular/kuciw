@@ -486,6 +486,11 @@
         <h2 style="margin:0;">Report Player & Suggestion</h2>
         <button class="btn-del" style="margin:0;padding:6px 12px;font-size:12px;" onclick="deleteSubmission(null, true)">Hapus Semua</button>
       </div>
+      <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+        <button type="button" class="btn-sec sub-tab-btn" style="background:#27272a;border-color:#3f3f46;" onclick="switchSubTab('pending', this)">Baru Masuk</button>
+        <button type="button" class="btn-sec sub-tab-btn" onclick="switchSubTab('report', this)">Report Player (Ditinjau / Disetujui)</button>
+        <button type="button" class="btn-sec sub-tab-btn" onclick="switchSubTab('suggestion', this)">Suggestion (Ditinjau / Disetujui)</button>
+      </div>
       <div id="submissionsList" style="display:grid;gap:12px;">Belum ada report atau saran masuk.</div>
     </div>
 
@@ -835,6 +840,78 @@
       filterMembers();
       document.getElementById('dmUserSelect').value = userId;
       document.getElementById('dmContent').focus();
+    }
+
+    let currentSubTab = 'pending';
+    let cachedSubmissions = [];
+
+    function switchSubTab(tab, btn) {
+      currentSubTab = tab;
+      document.querySelectorAll('.sub-tab-btn').forEach((b) => {
+        b.style.background = '#21262d';
+        b.style.borderColor = '#30363d';
+      });
+      btn.style.background = '#27272a';
+      btn.style.borderColor = '#3f3f46';
+      renderSubmissions();
+    }
+
+    function renderSubmissions() {
+      const subEl = document.getElementById('submissionsList');
+      const isTypingNote = document.activeElement && document.activeElement.id && document.activeElement.id.startsWith('subNote_');
+      if (isTypingNote) return;
+
+      const filtered = cachedSubmissions.filter((s) => {
+        if (currentSubTab === 'pending') return s.status === 'pending';
+        if (currentSubTab === 'report') return s.type === 'report' && (s.status === 'review' || s.status === 'approved');
+        if (currentSubTab === 'suggestion') return s.type === 'suggestion' && (s.status === 'review' || s.status === 'approved');
+        return false;
+      });
+
+      if (!filtered.length) {
+        subEl.innerHTML = '<div style="font-size:13px;color:#8b949e;">Tidak ada data di kategori ini.</div>';
+        return;
+      }
+
+      const stMap = {
+        pending: { label: 'Baru', bg: '#6e7681' },
+        review: { label: 'Ditinjau', bg: '#9e6a03' },
+        approved: { label: 'Disetujui', bg: '#238636' },
+        rejected: { label: 'Ditolak', bg: '#da3633' },
+      };
+
+      subEl.innerHTML = filtered
+        .map((s) => {
+          const st = stMap[s.status] || stMap.pending;
+          const typeBadge = s.type === 'report' ? 'Report Player' : 'Suggestion';
+          return `
+            <div style="border:1px solid #27272a;border-radius:10px;padding:12px;background:#09090b;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <div>
+                  <span class="badge">${typeBadge}</span>
+                  <span class="badge" style="background:${st.bg};color:#fff;">${st.label}</span>
+                  <strong style="font-size:13px;">${s.discordNick}</strong>
+                </div>
+                <button class="btn-del" style="margin:0;padding:4px 10px;font-size:12px;" onclick="deleteSubmission('${s.id}', false)">Hapus</button>
+              </div>
+              <div style="font-size:13px;color:#dbdee1;line-height:1.5;margin-bottom:8px;">
+                <strong>Nick Roblox:</strong> ${s.robloxNick} ${s.type === 'report' ? `| <strong>Pelanggar:</strong> ${s.target}` : ''}<br/>
+                <strong>Isi:</strong> ${s.detail}
+                ${s.note ? `<br/><strong>Note Admin:</strong> ${s.note}` : ''}
+              </div>
+              ${
+                s.status === 'approved' || s.status === 'rejected'
+                  ? '<div style="font-size:12px;color:#8b949e;">Status sudah final dan terkunci.</div>'
+                  : `<input type="text" id="subNote_${s.id}" placeholder="Tambahkan note untuk pelapor/pengirim (opsional)..." value="${s.note || ''}" style="margin-bottom:8px;" />
+                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                       <button class="btn-sec" onclick="updateSubmissionStatus('${s.id}', 'review')">Ditinjau</button>
+                       <button class="btn-sec" style="background:#238636;border-color:#2ea043;" onclick="updateSubmissionStatus('${s.id}', 'approved')">Setujui</button>
+                       <button class="btn-sec" style="background:#da3633;border-color:#f85149;" onclick="updateSubmissionStatus('${s.id}', 'rejected')">Tolak</button>
+                     </div>`
+              }
+            </div>`;
+        })
+        .join('');
     }
 
     async function updateSubmissionStatus(id, status) {
