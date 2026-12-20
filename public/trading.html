@@ -205,7 +205,7 @@
               return `<option value="${name}">${name}</option>`;
             })
             .join('')
-        : '<option value="Umum">Umum</option>';
+        : '<option value="">Belum ada item yang ditambahkan admin</option>';
 
       if (postId) {
         const p = allPosts.find((x) => x.id === postId);
@@ -234,6 +234,7 @@
       const offer = document.getElementById('cpOffer').value.trim();
       const robloxNick = document.getElementById('cpRoblox').value.trim();
       const note = document.getElementById('cpNote').value.trim();
+      if (!itemName) return alert('Belum ada item yang tersedia dari admin!');
       if (!offer || !robloxNick) return alert('Penawaran dan Nickname Roblox wajib diisi!');
 
       const endpoint = editingPostId ? '/api/trading/posts/edit' : '/api/trading/posts';
