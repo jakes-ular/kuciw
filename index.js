@@ -1108,6 +1108,37 @@ app.post('/api/submission/delete', (req, res) => {
   res.json({ ok: true });
 });
 
+// API: Berikan atau hapus role member dari panel
+app.post('/api/role/assign', async (req, res) => {
+  const { userId, roleId, action } = req.body;
+  if (!userId || !roleId) {
+    return res.status(400).json({ error: 'userId dan roleId wajib diisi' });
+  }
+  try {
+    let targetMember = null;
+    for (const guild of client.guilds.cache.values()) {
+      const m = await guild.members.fetch(userId).catch(() => null);
+      if (m && guild.roles.cache.has(roleId)) {
+        targetMember = m;
+        break;
+      }
+    }
+    if (!targetMember) {
+      return res.status(404).json({ error: 'Member atau Role tidak ditemukan di server yang sama.' });
+    }
+    if (action === 'remove') {
+      await targetMember.roles.remove(roleId);
+      addLog('ROLE', `Hapus role ${roleId} dari ${targetMember.user.tag}`);
+    } else {
+      await targetMember.roles.add(roleId);
+      addLog('ROLE', `Berikan role ${roleId} ke ${targetMember.user.tag}`);
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: `Gagal ubah role (pastikan posisi role bot lebih tinggi): ${err.message}` });
+  }
+});
+
 // API: Hapus DM dari Inbox (satu atau semua)
 app.post('/api/dm/delete', (req, res) => {
   const { id, all } = req.body;

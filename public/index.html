@@ -143,6 +143,7 @@
       <button class="tab-btn" onclick="switchTab('pageGiveawayList', this)">Giveaway Aktif</button>
       <button class="tab-btn" onclick="switchTab('pageGiveaway', this)">Buat Giveaway</button>
       <button class="tab-btn" onclick="switchTab('pageTicket', this)">Panel Ticket</button>
+      <button class="tab-btn" onclick="switchTab('pageRole', this)">Kelola Role</button>
       <button class="tab-btn" onclick="switchTab('pageViewAccess', this)">Akses Command !v</button>
       <button class="tab-btn" onclick="switchTab('pageLogs', this)">Log Aktivitas</button>
     </nav>
@@ -521,6 +522,22 @@
       <div id="ticketResult" class="msg"></div>
     </div>
 
+    <div id="pageRole" class="card tab-page">
+      <h2>Kelola Role Member</h2>
+      <label for="roleMemberSelect">Pilih Member</label>
+      <input type="text" id="roleMemberSearch" placeholder="Cari nama member..." oninput="filterRoleMembers()" style="margin-bottom:6px;" />
+      <select id="roleMemberSelect"></select>
+
+      <label for="roleTargetSelect">Pilih Role</label>
+      <select id="roleTargetSelect"></select>
+
+      <div style="display:flex;gap:10px;">
+        <button class="primary" onclick="assignRole('add')">✅ Berikan Role</button>
+        <button class="btn-del" style="flex:1;margin:0;padding:10px 12px;font-weight:600;" onclick="assignRole('remove')">❌ Hapus Role</button>
+      </div>
+      <div id="roleAssignResult" class="msg"></div>
+    </div>
+
     <div id="pageViewAccess" class="card tab-page">
       <h2>Pengaturan Command View Panel</h2>
       <label for="viewCmdInput">Command Buka Panel (bebas custom)</label>
@@ -742,6 +759,41 @@
         document.getElementById('dmFooter').value = 'Tim Moderasi • Immortal Origin Studio';
       }
       updateDmPreview();
+    }
+
+    function filterRoleMembers() {
+      const q = document.getElementById('roleMemberSearch').value.toLowerCase();
+      const sel = document.getElementById('roleMemberSelect');
+      const current = sel.value;
+      const filtered = cachedMembers.filter(
+        (m) => m.name.toLowerCase().includes(q) || m.tag.toLowerCase().includes(q)
+      );
+      sel.innerHTML = filtered
+        .map((m) => `<option value="${m.id}">${m.name} (@${m.tag})</option>`)
+        .join('');
+      if (current && filtered.some((m) => m.id === current)) sel.value = current;
+    }
+
+    async function assignRole(action) {
+      const userId = document.getElementById('roleMemberSelect').value;
+      const roleId = document.getElementById('roleTargetSelect').value;
+      const el = document.getElementById('roleAssignResult');
+      if (!userId || !roleId) return;
+
+      const res = await fetch('/api/role/assign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, roleId, action }),
+      });
+      const data = await res.json();
+      el.style.color = res.ok ? '#3fb950' : '#f85149';
+      el.textContent = res.ok
+        ? action === 'remove'
+          ? 'Role berhasil dihapus dari member!'
+          : 'Role berhasil diberikan ke member!'
+        : data.error || 'Gagal mengubah role.';
+      if (res.ok) refreshStatus();
+      setTimeout(() => (el.textContent = ''), 3000);
     }
 
     function filterMembers() {
@@ -1106,6 +1158,17 @@
           }
         }
 
+        if (document.getElementById('roleMemberSearch').value.trim() === '') {
+          const rmSel = document.getElementById('roleMemberSelect');
+          const curRm = rmSel.value;
+          if (cachedMembers.length && rmSel.options.length !== cachedMembers.length) {
+            rmSel.innerHTML = cachedMembers
+              .map((m) => `<option value="${m.id}">${m.name} (@${m.tag})</option>`)
+              .join('');
+            if (curRm) rmSel.value = curRm;
+          }
+        }
+
         const roleOpts = data.roles
           ? data.roles.map((r) => `<option value="${r.id}">${r.name}</option>`).join('')
           : '';
@@ -1121,6 +1184,13 @@
         if (data.viewCmd && !document.getElementById('viewCmdInput').dataset.loaded) {
           document.getElementById('viewCmdInput').value = data.viewCmd;
           document.getElementById('viewCmdInput').dataset.loaded = '1';
+        }
+
+        const roleTargetEl = document.getElementById('roleTargetSelect');
+        if (data.roles && data.roles.length && roleTargetEl.options.length !== data.roles.length) {
+          const cur = roleTargetEl.value;
+          roleTargetEl.innerHTML = roleOpts;
+          if (cur) roleTargetEl.value = cur;
         }
 
         const viewRoleEl = document.getElementById('viewAllowedRoles');
