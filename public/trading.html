@@ -64,7 +64,10 @@
   <div class="container">
     <header>
       <h1>🛒 Trading Hub</h1>
-      <span id="countBadge" style="font-size:13px;color:#8b949e;">Memuat...</span>
+      <div class="row">
+        <span id="countBadge" style="font-size:13px;color:#8b949e;">Memuat...</span>
+        <button onclick="openCreatePostModal()">➕ Buat Postingan</button>
+      </div>
     </header>
 
     <div class="my-box">
@@ -85,6 +88,21 @@
     </div>
 
     <div id="postsGrid" class="grid"></div>
+  </div>
+
+  <div id="createPostModal" class="modal-overlay" onclick="if(event.target===this)closeCreatePostModal()">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>➕ Buat Postingan Trading</strong>
+        <button class="btn-sec" onclick="closeCreatePostModal()">Tutup</button>
+      </div>
+      <select id="cpItem"></select>
+      <input type="text" id="cpOffer" placeholder="Penawaran / Harga / Dicari (contoh: WTS 100k)" />
+      <input type="text" id="cpRoblox" placeholder="Nickname Roblox Kamu" />
+      <input type="text" id="cpDiscord" placeholder="Username Discord Kamu (opsional)" />
+      <input type="text" id="cpNote" placeholder="Catatan Tambahan (opsional)" />
+      <button onclick="submitCreatePost()">Kirim Postingan</button>
+    </div>
   </div>
 
   <div id="tradeRoomModal" class="modal-overlay" onclick="if(event.target===this)closeTradeRoom()">
@@ -109,6 +127,43 @@
   <script>
     let allPosts = [];
     let activeRoomId = null;
+
+    function openCreatePostModal() {
+      const sel = document.getElementById('cpItem');
+      const items = Array.from(document.getElementById('itemFilter').options)
+        .map((o) => o.value)
+        .filter(Boolean);
+      sel.innerHTML = items.length
+        ? items.map((i) => `<option value="${i}">${i}</option>`).join('')
+        : '<option value="Umum">Umum</option>';
+      document.getElementById('cpRoblox').value = document.getElementById('myRobloxNick').value.trim();
+      document.getElementById('createPostModal').style.display = 'flex';
+    }
+
+    function closeCreatePostModal() {
+      document.getElementById('createPostModal').style.display = 'none';
+    }
+
+    async function submitCreatePost() {
+      const itemName = document.getElementById('cpItem').value;
+      const offer = document.getElementById('cpOffer').value.trim();
+      const robloxNick = document.getElementById('cpRoblox').value.trim();
+      const discordTag = document.getElementById('cpDiscord').value.trim();
+      const note = document.getElementById('cpNote').value.trim();
+      if (!offer || !robloxNick) return alert('Penawaran dan Nickname Roblox wajib diisi!');
+
+      const res = await fetch('/api/trading/posts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ itemName, offer, robloxNick, discordTag, note }),
+      });
+      if (res.ok) {
+        document.getElementById('cpOffer').value = '';
+        document.getElementById('cpNote').value = '';
+        closeCreatePostModal();
+        loadTrading();
+      }
+    }
 
     async function loadMyInventory() {
       const nick = document.getElementById('myRobloxNick').value.trim();

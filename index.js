@@ -22,6 +22,7 @@ const {
 const PORT = process.env.PORT || 3000;
 const PUBLIC_URL = process.env.PUBLIC_URL || `http://localhost:${PORT}`;
 const ROBLOX_API_KEY = process.env.ROBLOX_API_KEY || 'ganti_secret_key_ini';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 const CONFIG_PATH = path.join(__dirname, 'config.json');
 
 function loadConfig() {
@@ -72,6 +73,30 @@ const client = new Client({
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
+
+function isAdminAuthed(req) {
+  const cookie = req.headers.cookie || '';
+  const match = cookie.match(/admin_auth=([^;]+)/);
+  const token = match ? decodeURIComponent(match[1]) : req.headers['x-admin-pass'];
+  return token === ADMIN_PASSWORD;
+}
+
+function requireAdmin(req, res, next) {
+  if (!isAdminAuthed(req)) {
+    return res.status(401).json({ error: 'Unauthorized: Akses ditolak' });
+  }
+  next();
+}
+
+app.post('/api/auth/login', (req, res) => {
+  const { password } = req.body;
+  if (password !== ADMIN_PASSWORD) {
+    return res.status(401).json({ error: 'Password salah!' });
+  }
+  res.setHeader('Set-Cookie', `admin_auth=${encodeURIComponent(ADMIN_PASSWORD)}; Path=/; HttpOnly; SameSite=Lax`);
+  res.json({ ok: true });
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
@@ -909,7 +934,7 @@ client.on('interactionCreate', async (interaction) => {
 });
 
 // API: Status, daftar channel, role, & member untuk panel
-app.get('/api/status', (req, res) => {
+app.get('/api/status', requireAdmin, (req, res) => {
   if (!client.isReady()) {
     return res.json({ ready: false, tag: null, channels: [], roles: [], members: [], logs: recentLogs });
   }
@@ -1334,8 +1359,32 @@ app.get('/api/trading/posts', (req, res) => {
   });
 });
 
+// API: Buat postingan trading langsung dari web /trading
+app.post('/api/trading/posts', (req, res) => {
+  const { itemName, offer, robloxNick, discordTag, note } = req.body;
+  if (!itemName || !offer || !robloxNick) {
+    return res.status(400).json({ error: 'Item, Penawaran, dan Nickname Roblox wajib diisi.' });
+  }
+  if (!botConfig.tradingPosts) botConfig.tradingPosts = [];
+  const post = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    itemName: itemName.trim().slice(0, 80),
+    offer: offer.trim().slice(0, 300),
+    robloxNick: robloxNick.trim().slice(0, 50),
+    discordTag: (discordTag || '-').trim().slice(0, 50),
+    userId: '',
+    note: (note || '-').trim().slice(0, 200),
+    createdAt: Date.now(),
+  };
+  botConfig.tradingPosts.unshift(post);
+  if (botConfig.tradingPosts.length > 200) botConfig.tradingPosts.pop();
+  saveConfig(botConfig);
+  addLog('TRADING (WEB)', `${post.robloxNick} posting trade ${post.itemName}`);
+  res.json({ ok: true, post });
+});
+
 // API: Tambah / Hapus item trading
-app.post('/api/trading/items', (req, res) => {
+app.post('/api/trading/items', requireAdmin, (req, res) => {
   const { action, name } = req.body;
   if (!botConfig.tradingItems) botConfig.tradingItems = [];
   if (action === 'delete') {

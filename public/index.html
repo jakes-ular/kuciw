@@ -126,6 +126,15 @@
   </style>
 </head>
 <body>
+  <div id="loginOverlay" style="position:fixed;inset:0;background:#0f1117;z-index:999;display:none;align-items:center;justify-content:center;padding:20px;">
+    <div style="width:100%;max-width:360px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:24px;">
+      <h2 style="margin:0 0 8px;color:#e6edf3;">🔒 Login Admin Panel</h2>
+      <p style="font-size:13px;color:#8b949e;margin:0 0 14px;">Masukkan password admin untuk mengakses dashboard.</p>
+      <input type="password" id="adminPassInput" placeholder="Password Admin..." onkeydown="if(event.key==='Enter')loginAdmin()" />
+      <button class="primary" onclick="loginAdmin()">Masuk</button>
+      <div id="loginErr" style="color:#f85149;font-size:13px;margin-top:8px;"></div>
+    </div>
+  </div>
   <aside class="sidebar">
     <div>
       <h1>Bot Control Panel</h1>
@@ -1213,9 +1222,28 @@
       }
     }
 
+    async function loginAdmin() {
+      const password = document.getElementById('adminPassInput').value;
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      if (res.ok) {
+        document.getElementById('loginOverlay').style.display = 'none';
+        refreshStatus();
+      } else {
+        document.getElementById('loginErr').textContent = 'Password salah!';
+      }
+    }
+
     async function refreshStatus() {
       try {
         const res = await fetch('/api/status');
+        if (res.status === 401) {
+          document.getElementById('loginOverlay').style.display = 'flex';
+          return;
+        }
         const data = await res.json();
         cachedRoles = data.roles || [];
         cachedMembers = data.members || [];
