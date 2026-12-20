@@ -82,16 +82,23 @@ function addLog(source, message) {
   if (recentLogs.length > 50) recentLogs.pop();
 }
 
+async function syncSlashCommands() {
+  const raw = (botConfig.viewCmd || '/1').replace(/^\//, '').toLowerCase().replace(/[^a-z0-9_-]/g, '') || '1';
+  for (const guild of client.guilds.cache.values()) {
+    await guild.commands.set([
+      { name: 'giveaway', description: 'Buka menu giveaway (privat)' },
+      { name: raw, description: 'Buka Bot Control Panel (privat)' },
+    ]).catch(() => {});
+  }
+}
+
 client.once('clientReady', async () => {
   console.log(`Bot online sebagai ${client.user.tag}`);
   addLog('SYSTEM', `Bot online sebagai ${client.user.tag}`);
   for (const guild of client.guilds.cache.values()) {
     await guild.members.fetch().catch(() => {});
-    await guild.commands.set([
-      { name: 'giveaway', description: 'Buka menu giveaway (privat)' },
-      { name: '1', description: 'Buka Bot Control Panel (privat)' },
-    ]).catch(() => {});
   }
+  await syncSlashCommands();
 });
 
 client.on('messageCreate', async (message) => {
@@ -174,7 +181,8 @@ client.on('messageCreate', async (message) => {
 
 // Handler Tombol, Slash Command & Modal
 client.on('interactionCreate', async (interaction) => {
-  if (interaction.isChatInputCommand() && interaction.commandName === '1') {
+  const slashName = (botConfig.viewCmd || '/1').replace(/^\//, '').toLowerCase().replace(/[^a-z0-9_-]/g, '') || '1';
+  if (interaction.isChatInputCommand() && interaction.commandName === slashName) {
     const allowed = botConfig.viewAllowedRoleIds || [];
     if (allowed.length > 0 && !interaction.member.roles.cache.some((r) => allowed.includes(r.id))) {
       return interaction.reply({ content: 'Kamu tidak memiliki izin untuk membuka panel ini.', ephemeral: true });
@@ -899,11 +907,12 @@ app.post('/api/dm', async (req, res) => {
 });
 
 // API: Simpan command & role yang diizinkan menggunakan command view panel
-app.post('/api/panel/view-roles', (req, res) => {
+app.post('/api/panel/view-roles', async (req, res) => {
   const { viewCmd, allowedRoleIds } = req.body;
-  botConfig.viewCmd = (viewCmd || '!v').trim();
+  botConfig.viewCmd = (viewCmd || '/1').trim();
   botConfig.viewAllowedRoleIds = Array.isArray(allowedRoleIds) ? allowedRoleIds : [];
   saveConfig(botConfig);
+  await syncSlashCommands();
   addLog('PANEL', `Update command ${botConfig.viewCmd} (${botConfig.viewAllowedRoleIds.length} role)`);
   res.json({ ok: true });
 });
