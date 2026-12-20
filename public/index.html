@@ -5,26 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Discord & Roblox Bot Panel</title>
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: #0f1117; color: #e6edf3; min-height: 100vh; display: flex; }
+    * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #09090b; color: #fafafa; min-height: 100vh; display: flex; }
     .sidebar {
-      width: 240px; flex-shrink: 0; background: #161b22; border-right: 1px solid #30363d;
+      width: 250px; flex-shrink: 0; background: #111114; border-right: 1px solid #27272a;
       padding: 20px 14px; display: flex; flex-direction: column; gap: 16px;
       position: sticky; top: 0; height: 100vh; overflow-y: auto;
     }
-    .main-content { flex: 1; padding: 24px; max-width: 960px; margin: 0 auto; }
-    .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 18px; }
-    h1 { margin: 0 0 8px; font-size: 18px; }
-    h2 { margin: 0 0 12px; font-size: 16px; color: #8b949e; }
-    .status { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; background: #f85149; }
-    .dot.online { background: #3fb950; }
-    label { display: block; font-size: 12px; color: #8b949e; margin-bottom: 5px; }
-    input[type="text"], input[type="url"], select, textarea, button {
-      width: 100%; padding: 9px 12px; border-radius: 8px;
-      border: 1px solid #30363d; background: #0d1117; color: #e6edf3; font-size: 14px;
-      margin-bottom: 12px;
+    .main-content { flex: 1; padding: 28px; max-width: 1020px; margin: 0 auto; }
+    .card {
+      background: #111114; border: 1px solid #27272a; border-radius: 14px; padding: 22px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.35);
     }
+    h1 { margin: 0 0 8px; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    h2 { margin: 0 0 14px; font-size: 16px; font-weight: 600; color: #e4e4e7; }
+    .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #a1a1aa; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 8px rgba(239,68,68,0.6); }
+    .dot.online { background: #22c55e; box-shadow: 0 0 8px rgba(34,197,94,0.6); }
+    label { display: block; font-size: 12px; font-weight: 500; color: #a1a1aa; margin-bottom: 6px; }
+    input[type="text"], input[type="url"], input[type="password"], input[type="number"], select, textarea, button {
+      width: 100%; padding: 10px 12px; border-radius: 8px;
+      border: 1px solid #27272a; background: #09090b; color: #fafafa; font-size: 13px;
+      margin-bottom: 12px; transition: border-color 0.15s;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: #6366f1; }
     input[type="color"] {
       width: 56px; height: 36px; padding: 2px; border-radius: 6px;
       border: 1px solid #30363d; background: #0d1117; cursor: pointer;
@@ -547,11 +551,12 @@
 
     <div id="pageTrading" class="card tab-page">
       <h2>Panel Trading (Akses Semua User)</h2>
-      <label for="tradingItemName">Tambah Item Trading (Nama & Foto Opsional)</label>
+      <label for="tradingItemName">Tambah Item Trading (Nama & Upload Foto / URL)</label>
       <div class="row" style="margin-bottom:8px;">
         <input type="text" id="tradingItemName" placeholder="Nama item (contoh: Sword of Light)" style="margin-bottom:0;" />
-        <input type="url" id="tradingItemImage" placeholder="URL Foto Item (https://...)" style="margin-bottom:0;" />
+        <input type="url" id="tradingItemImage" placeholder="Atau URL Foto Item (https://...)" style="margin-bottom:0;" />
       </div>
+      <input type="file" id="tradingItemFile" accept="image/*" onchange="handleTradingItemUpload(this)" style="margin-bottom:8px;font-size:12px;" />
       <button type="button" class="primary" style="margin-bottom:14px;" onclick="addTradingItem()">+ Tambah Item</button>
       <div id="tradingItemsList" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px;"></div>
 
@@ -830,11 +835,27 @@
       updateDmPreview();
     }
 
+    let uploadedTradingItemData = '';
+
+    function handleTradingItemUpload(input) {
+      const file = input.files && input.files[0];
+      if (!file) {
+        uploadedTradingItemData = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        uploadedTradingItemData = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
     async function addTradingItem() {
       const input = document.getElementById('tradingItemName');
       const imgInput = document.getElementById('tradingItemImage');
+      const fileInput = document.getElementById('tradingItemFile');
       const name = input.value.trim();
-      const imageUrl = imgInput.value.trim();
+      const imageUrl = uploadedTradingItemData || imgInput.value.trim();
       if (!name) return;
       const res = await fetch('/api/trading/items', {
         method: 'POST',
@@ -844,6 +865,8 @@
       if (res.ok) {
         input.value = '';
         imgInput.value = '';
+        fileInput.value = '';
+        uploadedTradingItemData = '';
         refreshStatus();
       }
     }
