@@ -8,14 +8,23 @@
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: #0f1117; color: #e6edf3; padding: 24px; }
     .container { max-width: 1000px; margin: 0 auto; }
-    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
     h1 { margin: 0; font-size: 22px; }
-    .filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
-    input, select {
-      padding: 10px 12px; border-radius: 8px; border: 1px solid #30363d;
-      background: #161b22; color: #e6edf3; font-size: 14px;
+    .my-box {
+      background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px;
+      margin-bottom: 16px; display: grid; gap: 10px;
     }
-    input { flex: 1; min-width: 220px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, select, button {
+      padding: 9px 12px; border-radius: 8px; border: 1px solid #30363d;
+      background: #0d1117; color: #e6edf3; font-size: 14px;
+    }
+    button { background: #238636; border-color: #2ea043; font-weight: 600; cursor: pointer; }
+    button:hover { background: #2ea043; }
+    .btn-sec { background: #21262d; border-color: #30363d; }
+    .btn-sec:hover { background: #30363d; }
+    .filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+    .filters input { flex: 1; min-width: 220px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
     .card {
       background: #161b22; border: 1px solid #30363d; border-radius: 10px;
@@ -27,12 +36,28 @@
       background: #0d1117; border: 1px solid #21262d; border-radius: 6px;
       padding: 8px 10px; font-size: 13px; color: #dbdee1;
     }
+    .actions { display: flex; gap: 8px; margin-top: auto; }
     .btn-dm {
-      margin-top: auto; display: inline-block; text-align: center; text-decoration: none;
-      background: #5865f2; color: #fff; padding: 8px 12px; border-radius: 6px;
+      flex: 1; text-align: center; text-decoration: none;
+      background: #5865f2; color: #fff; padding: 8px 10px; border-radius: 6px;
       font-size: 13px; font-weight: 600;
     }
-    .btn-dm:hover { background: #4752c4; }
+    .inv-badge {
+      display: inline-block; padding: 3px 8px; background: #21262d; border: 1px solid #30363d;
+      border-radius: 12px; font-size: 12px;
+    }
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 200;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-box {
+      width: 100%; max-width: 680px; background: #161b22; border: 1px solid #30363d;
+      border-radius: 12px; padding: 18px; display: grid; gap: 12px;
+    }
+    .chat-box {
+      height: 200px; overflow-y: auto; background: #0d1117; border: 1px solid #30363d;
+      border-radius: 8px; padding: 10px; display: grid; gap: 6px; font-size: 13px;
+    }
   </style>
 </head>
 <body>
@@ -41,6 +66,16 @@
       <h1>🛒 Trading Hub</h1>
       <span id="countBadge" style="font-size:13px;color:#8b949e;">Memuat...</span>
     </header>
+
+    <div class="my-box">
+      <div class="row">
+        <input type="text" id="myRobloxNick" placeholder="Masukkan Nickname Roblox kamu..." style="flex:1;min-width:200px;" />
+        <button class="btn-sec" onclick="loadMyInventory()">🎒 Muat Inventory Roblox</button>
+      </div>
+      <div id="myInventoryBox" style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;color:#8b949e;">
+        Masukkan nickname Roblox kamu untuk melihat inventory dalam game & mulai Offer Trade.
+      </div>
+    </div>
 
     <div class="filters">
       <input type="text" id="searchInput" placeholder="Cari item, penawaran, atau nick Roblox..." oninput="renderPosts()" />
@@ -52,8 +87,43 @@
     <div id="postsGrid" class="grid"></div>
   </div>
 
+  <div id="tradeRoomModal" class="modal-overlay" onclick="if(event.target===this)closeTradeRoom()">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong id="trTitle">Live Trade Room</strong>
+        <button class="btn-sec" onclick="closeTradeRoom()">Tutup</button>
+      </div>
+      <div id="trPlayersInfo" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;"></div>
+      <div id="trChatBox" class="chat-box"></div>
+      <div class="row">
+        <input type="text" id="trChatInput" placeholder="Ketik pesan chat trade..." style="flex:1;" onkeydown="if(event.key==='Enter')sendTradeChat()" />
+        <button class="btn-sec" onclick="sendTradeChat()">Kirim</button>
+      </div>
+      <div class="row" style="justify-content:space-between;">
+        <span id="trStatusText" style="font-size:13px;color:#8b949e;"></span>
+        <button id="trAcceptBtn" onclick="acceptTrade()">✅ Setuju Trade</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     let allPosts = [];
+    let activeRoomId = null;
+
+    async function loadMyInventory() {
+      const nick = document.getElementById('myRobloxNick').value.trim();
+      const box = document.getElementById('myInventoryBox');
+      if (!nick) return;
+      const res = await fetch(`/api/roblox/inventory?nick=${encodeURIComponent(nick)}`);
+      const data = await res.json();
+      if (!data.items || !data.items.length) {
+        box.innerHTML = '<span>Inventory kosong atau belum tersinkron dari server Roblox.</span>';
+        return;
+      }
+      box.innerHTML = data.items
+        .map((it) => `<span class="inv-badge">${it.name || it}${it.amount ? ` x${it.amount}` : ''}</span>`)
+        .join('');
+    }
 
     async function loadTrading() {
       try {
@@ -102,14 +172,104 @@
             <div class="meta">Roblox: <strong>${p.robloxNick}</strong> • Discord: ${p.discordTag}</div>
             <div class="offer-box"><strong>Penawaran / Dicari:</strong><br/>${p.offer}</div>
             ${p.note && p.note !== '-' ? `<div class="meta">Catatan: ${p.note}</div>` : ''}
-            <a class="btn-dm" href="https://discord.com/users/${p.userId}" target="_blank">💬 Hubungi di Discord</a>
+            <div class="actions">
+              <button onclick="openOfferTrade('${p.id}')" style="flex:1;padding:8px 10px;font-size:13px;">🤝 Offer Trade</button>
+              <a class="btn-dm" href="https://discord.com/users/${p.userId}" target="_blank">💬 DM</a>
+            </div>
           </div>`
         )
         .join('');
     }
 
+    async function openOfferTrade(postId) {
+      const buyerNick = document.getElementById('myRobloxNick').value.trim();
+      if (!buyerNick) {
+        alert('Masukkan Nickname Roblox kamu di kotak atas terlebih dahulu!');
+        document.getElementById('myRobloxNick').focus();
+        return;
+      }
+      const res = await fetch('/api/trade/offer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ postId, buyerNick }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Gagal membuka trade.');
+      activeRoomId = data.room.id;
+      document.getElementById('tradeRoomModal').style.display = 'flex';
+      refreshTradeRoom();
+    }
+
+    function closeTradeRoom() {
+      activeRoomId = null;
+      document.getElementById('tradeRoomModal').style.display = 'none';
+    }
+
+    async function refreshTradeRoom() {
+      if (!activeRoomId) return;
+      const res = await fetch(`/api/trade/room?roomId=${encodeURIComponent(activeRoomId)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const r = data.room;
+      document.getElementById('trTitle').textContent = `🤝 Trade: ${r.itemName}`;
+
+      const sInv = (data.sellerInventory || []).map((i) => i.name || i).join(', ') || 'Belum tersinkron';
+      const bInv = (data.buyerInventory || []).map((i) => i.name || i).join(', ') || 'Belum tersinkron';
+      document.getElementById('trPlayersInfo').innerHTML = `
+        <div style="background:#0d1117;padding:8px;border-radius:6px;border:1px solid #30363d;">
+          <strong>Penjual: ${r.sellerNick}</strong> ${r.sellerAccepted ? '✅' : '⏳'}<br/>
+          <span style="color:#8b949e;">Inv: ${sInv}</span>
+        </div>
+        <div style="background:#0d1117;padding:8px;border-radius:6px;border:1px solid #30363d;">
+          <strong>Pembeli: ${r.buyerNick}</strong> ${r.buyerAccepted ? '✅' : '⏳'}<br/>
+          <span style="color:#8b949e;">Inv: ${bInv}</span>
+        </div>
+      `;
+
+      const chatBox = document.getElementById('trChatBox');
+      chatBox.innerHTML = r.messages
+        .map((m) => `<div><span style="color:#8b949e;">[${m.time}]</span> <strong>${m.sender}:</strong> ${m.text}</div>`)
+        .join('');
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      document.getElementById('trStatusText').textContent = r.completed
+        ? '✅ Trade Selesai & Terkirim ke Server Roblox!'
+        : 'Klik Setuju jika kedua pihak sudah sepakat.';
+      document.getElementById('trAcceptBtn').disabled = r.completed;
+    }
+
+    async function sendTradeChat() {
+      if (!activeRoomId) return;
+      const input = document.getElementById('trChatInput');
+      const message = input.value.trim();
+      const senderNick = document.getElementById('myRobloxNick').value.trim() || 'User';
+      if (!message) return;
+      await fetch('/api/trade/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId: activeRoomId, senderNick, message }),
+      });
+      input.value = '';
+      refreshTradeRoom();
+    }
+
+    async function acceptTrade() {
+      if (!activeRoomId) return;
+      const myNick = (document.getElementById('myRobloxNick').value.trim() || '').toLowerCase();
+      const resRoom = await fetch(`/api/trade/room?roomId=${encodeURIComponent(activeRoomId)}`);
+      const dataRoom = await resRoom.json();
+      const role = dataRoom.room && dataRoom.room.sellerNick.toLowerCase() === myNick ? 'seller' : 'buyer';
+      await fetch('/api/trade/accept', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId: activeRoomId, role }),
+      });
+      refreshTradeRoom();
+    }
+
     loadTrading();
     setInterval(loadTrading, 5000);
+    setInterval(refreshTradeRoom, 2000);
   </script>
 </body>
 </html>

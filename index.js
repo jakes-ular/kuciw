@@ -98,6 +98,7 @@ async function syncSlashCommands() {
   for (const guild of client.guilds.cache.values()) {
     await guild.commands.set([
       { name: 'giveaway', description: 'Buka menu giveaway (privat)' },
+      { name: 'trading', description: 'Buka Trading Hub (privat)' },
       { name: raw, description: 'Buka Bot Control Panel (privat)' },
     ]).catch(() => {});
   }
@@ -232,6 +233,17 @@ client.on('interactionCreate', async (interaction) => {
       .setColor('#5865f2');
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setLabel('🌐 Buka Web Dashboard').setStyle(ButtonStyle.Link).setURL(PUBLIC_URL)
+    );
+    return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
+  }
+
+  if (interaction.isChatInputCommand() && interaction.commandName === 'trading') {
+    const embed = new EmbedBuilder()
+      .setTitle('🛒 Trading Hub')
+      .setDescription('Klik tombol di bawah ini untuk membuka web Trading Hub, melihat penawaran, dan melakukan trade:')
+      .setColor('#3fb950');
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setLabel('🌐 Buka Web Trading').setStyle(ButtonStyle.Link).setURL(`${PUBLIC_URL}/trading`)
     );
     return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
   }
@@ -1200,6 +1212,118 @@ app.post('/api/submission/delete', (req, res) => {
   botConfig.submissions = (botConfig.submissions || []).filter((s) => s.id !== id);
   saveConfig(botConfig);
   res.json({ ok: true });
+});
+
+// Roblox Inventory & Live Trade Rooms
+const robloxInventories = {}; // nickLower -> [{ name, amount }]
+const tradeRooms = {}; // roomId -> { id, postId, itemName, sellerNick, buyerNick, sellerAccepted, buyerAccepted, completed, messages: [] }
+const completedTradesQueue = [];
+
+// API: Roblox kirim inventory player
+app.post('/api/roblox/inventory', (req, res) => {
+  const auth = req.headers['x-api-key'];
+  if (auth !== ROBLOX_API_KEY) return res.status(401).json({ error: 'Unauthorized' });
+  const { nick, items } = req.body;
+  if (!nick) return res.status(400).json({ error: 'nick wajib diisi' });
+  robloxInventories[nick.toLowerCase()] = Array.isArray(items) ? items : [];
+  res.json({ ok: true });
+});
+
+// API: Web ambil inventory player berdasarkan nick Roblox
+app.get('/api/roblox/inventory', (req, res) => {
+  const nick = (req.query.nick || '').toLowerCase();
+  res.json({ items: robloxInventories[nick] || [] });
+});
+
+// API: Roblox polling trade yang sudah disetujui kedua belah pihak
+app.get('/api/roblox/trades', (req, res) => {
+  const auth = req.headers['x-api-key'];
+  if (auth !== ROBLOX_API_KEY) return res.status(401).json({ error: 'Unauthorized' });
+  const trades = completedTradesQueue.splice(0, completedTradesQueue.length);
+  res.json({ trades });
+});
+
+// API: Mulai / Buka Trade Room dari postingan
+app.post('/api/trade/offer', (req, res) => {
+  const { postId, buyerNick } = req.body;
+  const post = (botConfig.tradingPosts || []).find((p) => p.id === postId);
+  if (!post) return res.status(404).json({ error: 'Postingan tidak ditemukan.' });
+  if (!buyerNick) return res.status(400).json({ error: 'Nickname Roblox kamu wajib diisi.' });
+
+  const roomId = `${postId}_${buyerNick.toLowerCase()}`;
+  if (!tradeRooms[roomId]) {
+    tradeRooms[roomId] = {
+      id: roomId,
+      postId,
+      itemName: post.itemName,
+      offer: post.offer,
+      sellerNick: post.robloxNick,
+      buyerNick,
+      sellerAccepted: false,
+      buyerAccepted: false,
+      completed: false,
+      messages: [
+        {
+          sender: 'SYSTEM',
+          text: `Ruang trade dibuka antara ${post.robloxNick} dan ${buyerNick} untuk item ${post.itemName}.`,
+          time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+        },
+      ],
+    };
+  }
+  res.json({ ok: true, room: tradeRooms[roomId] });
+});
+
+// API: Ambil state Trade Room
+app.get('/api/trade/room', (req, res) => {
+  const room = tradeRooms[req.query.roomId];
+  if (!room) return res.status(404).json({ error: 'Room tidak ditemukan.' });
+  res.json({
+    room,
+    sellerInventory: robloxInventories[room.sellerNick.toLowerCase()] || [],
+    buyerInventory: robloxInventories[room.buyerNick.toLowerCase()] || [],
+  });
+});
+
+// API: Kirim chat di Trade Room
+app.post('/api/trade/chat', (req, res) => {
+  const { roomId, senderNick, message } = req.body;
+  const room = tradeRooms[roomId];
+  if (!room || !message) return res.status(400).json({ error: 'Data tidak valid.' });
+  room.messages.push({
+    sender: senderNick || 'User',
+    text: message.trim().slice(0, 300),
+    time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+  });
+  if (room.messages.length > 100) room.messages.shift();
+  res.json({ ok: true });
+});
+
+// API: Setujui Trade (Seller / Buyer)
+app.post('/api/trade/accept', (req, res) => {
+  const { roomId, role } = req.body;
+  const room = tradeRooms[roomId];
+  if (!room) return res.status(404).json({ error: 'Room tidak ditemukan.' });
+  if (role === 'seller') room.sellerAccepted = true;
+  if (role === 'buyer') room.buyerAccepted = true;
+
+  if (room.sellerAccepted && room.buyerAccepted && !room.completed) {
+    room.completed = true;
+    room.messages.push({
+      sender: 'SYSTEM',
+      text: '✅ Kedua pihak setuju! Trade diproses ke server Roblox.',
+      time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+    });
+    completedTradesQueue.push({
+      roomId: room.id,
+      itemName: room.itemName,
+      sellerNick: room.sellerNick,
+      buyerNick: room.buyerNick,
+      time: Date.now(),
+    });
+    addLog('TRADING', `Trade selesai: ${room.sellerNick} <-> ${room.buyerNick} (${room.itemName})`);
+  }
+  res.json({ ok: true, room });
 });
 
 // API: Ambil daftar postingan trading untuk web publik
