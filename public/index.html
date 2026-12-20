@@ -486,10 +486,10 @@
         <h2 style="margin:0;">Report Player & Suggestion</h2>
         <button class="btn-del" style="margin:0;padding:6px 12px;font-size:12px;" onclick="deleteSubmission(null, true)">Hapus Semua</button>
       </div>
-      <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
-        <button type="button" class="btn-sec sub-tab-btn" style="background:#27272a;border-color:#3f3f46;" onclick="switchSubTab('pending', this)">Baru Masuk</button>
-        <button type="button" class="btn-sec sub-tab-btn" onclick="switchSubTab('report', this)">Report Player (Ditinjau / Disetujui)</button>
-        <button type="button" class="btn-sec sub-tab-btn" onclick="switchSubTab('suggestion', this)">Suggestion (Ditinjau / Disetujui)</button>
+      <div style="display:flex;gap:4px;border-bottom:1px solid #27272a;margin-bottom:16px;">
+        <button type="button" class="sub-tab-btn" style="width:auto;margin:0;padding:8px 16px;border-radius:8px 8px 0 0;border:1px solid #27272a;border-bottom:2px solid #6366f1;background:#18181b;color:#fafafa;font-size:13px;font-weight:600;cursor:pointer;" onclick="switchSubTab('pending', this)">Baru Masuk</button>
+        <button type="button" class="sub-tab-btn" style="width:auto;margin:0;padding:8px 16px;border-radius:8px 8px 0 0;border:1px solid transparent;border-bottom:2px solid transparent;background:transparent;color:#a1a1aa;font-size:13px;font-weight:500;cursor:pointer;" onclick="switchSubTab('report', this)">Report Player</button>
+        <button type="button" class="sub-tab-btn" style="width:auto;margin:0;padding:8px 16px;border-radius:8px 8px 0 0;border:1px solid transparent;border-bottom:2px solid transparent;background:transparent;color:#a1a1aa;font-size:13px;font-weight:500;cursor:pointer;" onclick="switchSubTab('suggestion', this)">Suggestion</button>
       </div>
       <div id="submissionsList" style="display:grid;gap:12px;">Belum ada report atau saran masuk.</div>
     </div>
@@ -848,11 +848,17 @@
     function switchSubTab(tab, btn) {
       currentSubTab = tab;
       document.querySelectorAll('.sub-tab-btn').forEach((b) => {
-        b.style.background = '#21262d';
-        b.style.borderColor = '#30363d';
+        b.style.background = 'transparent';
+        b.style.borderColor = 'transparent';
+        b.style.borderBottomColor = 'transparent';
+        b.style.color = '#a1a1aa';
+        b.style.fontWeight = '500';
       });
-      btn.style.background = '#27272a';
-      btn.style.borderColor = '#3f3f46';
+      btn.style.background = '#18181b';
+      btn.style.borderColor = '#27272a';
+      btn.style.borderBottomColor = '#6366f1';
+      btn.style.color = '#fafafa';
+      btn.style.fontWeight = '600';
       renderSubmissions();
     }
 
