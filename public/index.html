@@ -139,6 +139,7 @@
       <button class="tab-btn" onclick="switchTab('pageSend', this)">Kirim Embed</button>
       <button class="tab-btn" onclick="switchTab('pageDm', this)">Kirim DM (PM)</button>
       <button class="tab-btn" onclick="switchTab('pageDmInbox', this)">DM Masuk <span id="dmBadge" style="display:none;background:#da3633;color:#fff;padding:1px 7px;border-radius:10px;font-size:11px;margin-left:6px;">0</span></button>
+      <button class="tab-btn" onclick="switchTab('pageSubmissions', this)">Report & Saran <span id="subBadge" style="display:none;background:#d29922;color:#fff;padding:1px 7px;border-radius:10px;font-size:11px;margin-left:6px;">0</span></button>
       <button class="tab-btn" onclick="switchTab('pageGiveawayList', this)">Giveaway Aktif</button>
       <button class="tab-btn" onclick="switchTab('pageGiveaway', this)">Buat Giveaway</button>
       <button class="tab-btn" onclick="switchTab('pageTicket', this)">Panel Ticket</button>
@@ -394,6 +395,14 @@
         <button class="btn-del" style="margin:0;padding:6px 12px;font-size:12px;" onclick="deleteDm(null, true)">Hapus Semua</button>
       </div>
       <div id="dmInboxList" class="logs">Belum ada DM masuk.</div>
+    </div>
+
+    <div id="pageSubmissions" class="card tab-page">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h2 style="margin:0;">Report Player & Suggestion</h2>
+        <button class="btn-del" style="margin:0;padding:6px 12px;font-size:12px;" onclick="deleteSubmission(null, true)">Hapus Semua</button>
+      </div>
+      <div id="submissionsList" style="display:grid;gap:12px;">Belum ada report atau saran masuk.</div>
     </div>
 
     <div id="pageGiveawayList" class="card tab-page">
@@ -679,6 +688,26 @@
       filterMembers();
       document.getElementById('dmUserSelect').value = userId;
       document.getElementById('dmContent').focus();
+    }
+
+    async function updateSubmissionStatus(id, status) {
+      const noteEl = document.getElementById(`subNote_${id}`);
+      const note = noteEl ? noteEl.value.trim() : '';
+      const res = await fetch('/api/submission/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status, note }),
+      });
+      if (res.ok) refreshStatus();
+    }
+
+    async function deleteSubmission(id, all = false) {
+      const res = await fetch('/api/submission/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, all }),
+      });
+      if (res.ok) refreshStatus();
     }
 
     async function deleteDm(id, all = false) {
@@ -1135,6 +1164,56 @@
           dmBadge.style.display = 'inline-block';
         } else {
           dmBadge.style.display = 'none';
+        }
+
+        const subs = data.submissions || [];
+        const pendingSubs = subs.filter((s) => s.status === 'pending').length;
+        const subBadge = document.getElementById('subBadge');
+        if (pendingSubs > 0) {
+          subBadge.textContent = pendingSubs;
+          subBadge.style.display = 'inline-block';
+        } else {
+          subBadge.style.display = 'none';
+        }
+
+        const subEl = document.getElementById('submissionsList');
+        if (subs.length) {
+          const stMap = {
+            pending: { label: 'Baru', bg: '#6e7681' },
+            review: { label: 'Ditinjau', bg: '#9e6a03' },
+            approved: { label: 'Disetujui', bg: '#238636' },
+            rejected: { label: 'Ditolak', bg: '#da3633' },
+          };
+          subEl.innerHTML = subs
+            .map((s) => {
+              const st = stMap[s.status] || stMap.pending;
+              const typeBadge = s.type === 'report' ? '🚨 Report Player' : '💡 Suggestion';
+              return `
+                <div style="border:1px solid #30363d;border-radius:8px;padding:12px;background:#0d1117;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                    <div>
+                      <span class="badge">${typeBadge}</span>
+                      <span class="badge" style="background:${st.bg};color:#fff;">${st.label}</span>
+                      <strong style="font-size:13px;">${s.discordNick}</strong>
+                    </div>
+                    <button class="btn-del" style="margin:0;padding:4px 10px;font-size:12px;" onclick="deleteSubmission('${s.id}', false)">Hapus</button>
+                  </div>
+                  <div style="font-size:13px;color:#dbdee1;line-height:1.5;margin-bottom:8px;">
+                    <strong>Nick Roblox:</strong> ${s.robloxNick} ${s.type === 'report' ? `| <strong>Pelanggar:</strong> ${s.target}` : ''}<br/>
+                    <strong>Isi:</strong> ${s.detail}
+                    ${s.note ? `<br/><strong>Note Admin:</strong> ${s.note}` : ''}
+                  </div>
+                  <input type="text" id="subNote_${s.id}" placeholder="Tambahkan note untuk pelapor/pengirim (opsional)..." value="${s.note || ''}" style="margin-bottom:8px;" />
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn-sec" onclick="updateSubmissionStatus('${s.id}', 'review')">🔍 Ditinjau</button>
+                    <button class="btn-sec" style="background:#238636;border-color:#2ea043;" onclick="updateSubmissionStatus('${s.id}', 'approved')">✅ Setujui</button>
+                    <button class="btn-sec" style="background:#da3633;border-color:#f85149;" onclick="updateSubmissionStatus('${s.id}', 'rejected')">❌ Tolak</button>
+                  </div>
+                </div>`;
+            })
+            .join('');
+        } else {
+          subEl.innerHTML = '<div style="font-size:13px;color:#8b949e;">Belum ada report atau saran masuk.</div>';
         }
 
         const inboxEl = document.getElementById('dmInboxList');

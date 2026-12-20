@@ -120,6 +120,16 @@ client.on('messageCreate', async (message) => {
     });
     if (dmInbox.length > 50) dmInbox.pop();
     addLog('DM MASUK', `${message.author.tag}: ${text}`);
+
+    const dmEmbed = new EmbedBuilder()
+      .setTitle('Halo! Ada yang bisa kami bantu?')
+      .setDescription('Silakan pilih salah satu tombol di bawah ini untuk mengirim **Report Player** atau **Suggestion Game**:')
+      .setColor('#5865f2');
+    const dmRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('btn_dm_report').setLabel('🚨 Report Player').setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId('btn_dm_suggest').setLabel('💡 Suggestion Game').setStyle(ButtonStyle.Success)
+    );
+    await message.reply({ embeds: [dmEmbed], components: [dmRow] }).catch(() => {});
     return;
   }
 
@@ -551,6 +561,55 @@ client.on('interactionCreate', async (interaction) => {
     return;
   }
 
+  if (interaction.isModalSubmit() && interaction.customId === 'modal_dm_report') {
+    const target = interaction.fields.getTextInputValue('rep_target').trim();
+    const robloxNick = interaction.fields.getTextInputValue('rep_roblox').trim();
+    const discordNick = interaction.fields.getTextInputValue('rep_discord').trim();
+    const detail = interaction.fields.getTextInputValue('rep_detail').trim();
+
+    if (!botConfig.submissions) botConfig.submissions = [];
+    botConfig.submissions.unshift({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      type: 'report',
+      userId: interaction.user.id,
+      userTag: interaction.user.tag,
+      target,
+      robloxNick,
+      discordNick,
+      detail,
+      status: 'pending',
+      note: '',
+      createdAt: Date.now(),
+    });
+    saveConfig(botConfig);
+    addLog('REPORT', `${interaction.user.tag} melaporkan ${target}`);
+    return interaction.reply({ content: '✅ **Report Player** kamu sudah terkirim dan sedang menunggu peninjauan admin!', ephemeral: true });
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId === 'modal_dm_suggest') {
+    const robloxNick = interaction.fields.getTextInputValue('sug_roblox').trim();
+    const discordNick = interaction.fields.getTextInputValue('sug_discord').trim();
+    const detail = interaction.fields.getTextInputValue('sug_detail').trim();
+
+    if (!botConfig.submissions) botConfig.submissions = [];
+    botConfig.submissions.unshift({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      type: 'suggestion',
+      userId: interaction.user.id,
+      userTag: interaction.user.tag,
+      target: '-',
+      robloxNick,
+      discordNick,
+      detail,
+      status: 'pending',
+      note: '',
+      createdAt: Date.now(),
+    });
+    saveConfig(botConfig);
+    addLog('SUGGESTION', `${interaction.user.tag} mengirim saran`);
+    return interaction.reply({ content: '✅ **Suggestion** kamu sudah terkirim dan sedang menunggu peninjauan admin!', ephemeral: true });
+  }
+
   if (interaction.isModalSubmit() && interaction.customId === 'modal_v_plain') {
     const text = interaction.fields.getTextInputValue('v_plain_text').trim();
     await interaction.channel.send(text);
@@ -795,6 +854,7 @@ app.get('/api/status', (req, res) => {
     giveaways: giveawaysWithParticipants,
     giveawaySettings: botConfig.giveawaySettings,
     dmInbox,
+    submissions: botConfig.submissions || [],
     logs: recentLogs,
   });
 });
@@ -952,6 +1012,61 @@ app.post('/api/dm', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: `Gagal kirim DM (mungkin DM user dikunci): ${err.message}` });
   }
+});
+
+// API: Update status Report / Suggestion dan kirim DM ke pelapor/pengirim
+app.post('/api/submission/status', async (req, res) => {
+  const { id, status, note } = req.body;
+  const list = botConfig.submissions || [];
+  const sub = list.find((s) => s.id === id);
+  if (!sub) return res.status(404).json({ error: 'Data tidak ditemukan.' });
+
+  sub.status = status || 'review';
+  sub.note = (note || '').trim();
+  saveConfig(botConfig);
+
+  const labelMap = {
+    review: { text: '🔍 Sedang Ditinjau', color: '#d29922' },
+    approved: { text: '✅ Disetujui', color: '#3fb950' },
+    rejected: { text: '❌ Ditolak', color: '#f85149' },
+  };
+  const info = labelMap[sub.status] || labelMap.review;
+  const typeLabel = sub.type === 'report' ? 'Report Player' : 'Suggestion Game';
+
+  try {
+    const user = await client.users.fetch(sub.userId);
+    if (user) {
+      const eb = new EmbedBuilder()
+        .setTitle(`Update Status ${typeLabel}`)
+        .setColor(info.color)
+        .addFields(
+          { name: 'Status', value: info.text, inline: true },
+          { name: 'Nick Roblox', value: sub.robloxNick || '-', inline: true },
+          { name: 'Isi Laporan / Saran', value: sub.detail.slice(0, 1000), inline: false }
+        )
+        .setTimestamp();
+      if (sub.note) {
+        eb.addFields({ name: 'Catatan Admin', value: sub.note, inline: false });
+      }
+      await user.send({ embeds: [eb] });
+    }
+  } catch (_) {}
+
+  addLog('SUBMISSION', `${typeLabel} (${sub.userTag}) -> ${info.text}`);
+  res.json({ ok: true });
+});
+
+// API: Hapus Report / Suggestion
+app.post('/api/submission/delete', (req, res) => {
+  const { id, all } = req.body;
+  if (all) {
+    botConfig.submissions = [];
+    saveConfig(botConfig);
+    return res.json({ ok: true });
+  }
+  botConfig.submissions = (botConfig.submissions || []).filter((s) => s.id !== id);
+  saveConfig(botConfig);
+  res.json({ ok: true });
 });
 
 // API: Hapus DM dari Inbox (satu atau semua)
