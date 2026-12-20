@@ -928,16 +928,32 @@ function buildMessagePayload({ content, embed, buttons }) {
     if (embed.url) eb.setURL(embed.url);
     if (embed.description) eb.setDescription(embed.description);
     if (embed.color) eb.setColor(embed.color);
-    if (embed.thumbnailUrl) eb.setThumbnail(embed.thumbnailUrl);
+    if (embed.thumbnailData && embed.thumbnailData.startsWith('data:image/')) {
+      const isGif = embed.thumbnailData.startsWith('data:image/gif');
+      const fname = isGif ? 'thumb.gif' : 'thumb.png';
+      const buf = Buffer.from(embed.thumbnailData.split(',')[1], 'base64');
+      payload.files = payload.files || [];
+      payload.files.push(new AttachmentBuilder(buf, { name: fname }));
+      eb.setThumbnail(`attachment://${fname}`);
+    } else if (embed.thumbnailData && embed.thumbnailData.startsWith('data:video/')) {
+      const buf = Buffer.from(embed.thumbnailData.split(',')[1], 'base64');
+      payload.files = payload.files || [];
+      payload.files.push(new AttachmentBuilder(buf, { name: 'thumb_video.mp4' }));
+    } else if (embed.thumbnailUrl) {
+      eb.setThumbnail(embed.thumbnailUrl);
+    }
+
     if (embed.imageData && embed.imageData.startsWith('data:image/')) {
       const isGif = embed.imageData.startsWith('data:image/gif');
       const fname = isGif ? 'banner.gif' : 'banner.png';
       const buf = Buffer.from(embed.imageData.split(',')[1], 'base64');
-      payload.files = [new AttachmentBuilder(buf, { name: fname })];
+      payload.files = payload.files || [];
+      payload.files.push(new AttachmentBuilder(buf, { name: fname }));
       eb.setImage(`attachment://${fname}`);
     } else if (embed.imageData && embed.imageData.startsWith('data:video/')) {
       const buf = Buffer.from(embed.imageData.split(',')[1], 'base64');
-      payload.files = [new AttachmentBuilder(buf, { name: 'video.mp4' })];
+      payload.files = payload.files || [];
+      payload.files.push(new AttachmentBuilder(buf, { name: 'video.mp4' }));
     } else if (embed.imageUrl) {
       eb.setImage(embed.imageUrl);
     }

@@ -255,8 +255,10 @@
           </div>
         </div>
         <div>
-          <label for="embedThumb">URL Thumbnail Pojok Kanan (opsional)</label>
-          <input type="url" id="embedThumb" placeholder="https://..." oninput="updatePreview()" />
+          <label for="embedThumbFile">Upload Thumbnail Pojok Kanan (opsional)</label>
+          <input type="file" id="embedThumbFile" accept="image/*,video/*" onchange="handleThumbUpload(this)" style="margin-bottom:6px;" />
+          <label for="embedThumb">Atau URL Thumbnail Pojok Kanan (opsional)</label>
+          <input type="url" id="embedThumb" placeholder="https://..." oninput="uploadedThumbData='';updatePreview()" />
         </div>
       </div>
 
@@ -598,7 +600,23 @@
     let buttons = [];
     let plainButtons = [];
     let uploadedImageData = '';
+    let uploadedThumbData = '';
     let plainMediaData = '';
+
+    function handleThumbUpload(input) {
+      const file = input.files && input.files[0];
+      if (!file) {
+        uploadedThumbData = '';
+        updatePreview();
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        uploadedThumbData = e.target.result;
+        updatePreview();
+      };
+      reader.readAsDataURL(file);
+    }
 
     function handlePlainMedia(input) {
       const file = input.files && input.files[0];
@@ -1051,7 +1069,7 @@
       const title = document.getElementById('embedTitle').value;
       const desc = document.getElementById('embedDesc').value;
       const color = document.getElementById('embedColor').value;
-      const thumbUrl = document.getElementById('embedThumb').value;
+      const thumbUrl = uploadedThumbData || document.getElementById('embedThumb').value;
       const imageUrl = uploadedImageData || document.getElementById('embedImage').value;
       const footer = document.getElementById('embedFooter').value;
       const showTs = document.getElementById('embedTimestamp').checked;
@@ -1387,6 +1405,7 @@
         description: document.getElementById('embedDesc').value.trim(),
         color: document.getElementById('embedColor').value,
         thumbnailUrl: document.getElementById('embedThumb').value.trim(),
+        thumbnailData: uploadedThumbData,
         imageUrl: document.getElementById('embedImage').value.trim(),
         imageData: uploadedImageData,
         mediaPosition: document.getElementById('mediaPosition').value,
