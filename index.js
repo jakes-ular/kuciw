@@ -66,6 +66,9 @@ const client = new Client({
 const app = express();
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
 
 // Ring buffer for recent logs shown in the web panel
 const recentLogs = [];
