@@ -127,12 +127,11 @@
 </head>
 <body>
   <div id="loginOverlay" style="position:fixed;inset:0;background:#0f1117;z-index:999;display:none;align-items:center;justify-content:center;padding:20px;">
-    <div style="width:100%;max-width:360px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:24px;">
+    <div style="width:100%;max-width:380px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:24px;text-align:center;">
       <h2 style="margin:0 0 8px;color:#e6edf3;">🔒 Login Admin Panel</h2>
-      <p style="font-size:13px;color:#8b949e;margin:0 0 14px;">Masukkan password admin untuk mengakses dashboard.</p>
-      <input type="password" id="adminPassInput" placeholder="Password Admin..." onkeydown="if(event.key==='Enter')loginAdmin()" />
-      <button class="primary" onclick="loginAdmin()">Masuk</button>
-      <div id="loginErr" style="color:#f85149;font-size:13px;margin-top:8px;"></div>
+      <p style="font-size:13px;color:#8b949e;margin:0 0 16px;">Login menggunakan akun Discord kamu. Hanya role yang diizinkan di server yang dapat mengakses panel ini.</p>
+      <a href="/auth/discord" style="display:block;text-decoration:none;background:#5865f2;color:#fff;padding:10px 14px;border-radius:8px;font-weight:600;font-size:14px;">Login dengan Discord</a>
+      <div id="loginErr" style="color:#f85149;font-size:13px;margin-top:10px;"></div>
     </div>
   </div>
   <aside class="sidebar">
@@ -1222,19 +1221,8 @@
       }
     }
 
-    async function loginAdmin() {
-      const password = document.getElementById('adminPassInput').value;
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
-      if (res.ok) {
-        document.getElementById('loginOverlay').style.display = 'none';
-        refreshStatus();
-      } else {
-        document.getElementById('loginErr').textContent = 'Password salah!';
-      }
+    if (new URLSearchParams(window.location.search).get('denied') === '1') {
+      document.getElementById('loginErr').textContent = 'Akses Ditolak: Role Discord kamu tidak diizinkan mengakses panel ini.';
     }
 
     async function refreshStatus() {

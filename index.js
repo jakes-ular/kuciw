@@ -22,7 +22,8 @@ const {
 const PORT = process.env.PORT || 3000;
 const PUBLIC_URL = process.env.PUBLIC_URL || `http://localhost:${PORT}`;
 const ROBLOX_API_KEY = process.env.ROBLOX_API_KEY || 'ganti_secret_key_ini';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
+const DISCORD_CLIENT_SECRET = process.env.DISCORD_CLIENT_SECRET || '';
+const oauthSessions = new Map();
 const CONFIG_PATH = path.join(__dirname, 'config.json');
 
 function loadConfig() {
@@ -74,11 +75,26 @@ const client = new Client({
 const app = express();
 app.use(express.json({ limit: '10mb' }));
 
+async function isUserAllowedInGuild(userId) {
+  const allowed = botConfig.viewAllowedRoleIds || [];
+  for (const guild of client.guilds.cache.values()) {
+    const member = await guild.members.fetch(userId).catch(() => null);
+    if (!member) continue;
+    if (allowed.length > 0) {
+      if (member.roles.cache.some((r) => allowed.includes(r.id))) return true;
+    } else if (member.permissions.has(PermissionFlagsBits.Administrator)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isAdminAuthed(req) {
   const cookie = req.headers.cookie || '';
   const match = cookie.match(/admin_auth=([^;]+)/);
-  const token = match ? decodeURIComponent(match[1]) : req.headers['x-admin-pass'];
-  return token === ADMIN_PASSWORD;
+  if (!match) return false;
+  const session = oauthSessions.get(decodeURIComponent(match[1]));
+  return Boolean(session && Date.now() < session.expiresAt);
 }
 
 function requireAdmin(req, res, next) {
@@ -88,13 +104,57 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-app.post('/api/auth/login', (req, res) => {
-  const { password } = req.body;
-  if (password !== ADMIN_PASSWORD) {
-    return res.status(401).json({ error: 'Password salah!' });
+app.get('/auth/discord', (req, res) => {
+  const clientId = process.env.DISCORD_CLIENT_ID || (client.user && client.user.id);
+  if (!clientId || !DISCORD_CLIENT_SECRET) {
+    return res.status(500).send('DISCORD_CLIENT_ID atau DISCORD_CLIENT_SECRET belum diisi di .env');
   }
-  res.setHeader('Set-Cookie', `admin_auth=${encodeURIComponent(ADMIN_PASSWORD)}; Path=/; HttpOnly; SameSite=Lax`);
-  res.json({ ok: true });
+  const redirectUri = `${PUBLIC_URL}/auth/discord/callback`;
+  const url = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=identify`;
+  res.redirect(url);
+});
+
+app.get('/auth/discord/callback', async (req, res) => {
+  const { code } = req.query;
+  const clientId = process.env.DISCORD_CLIENT_ID || (client.user && client.user.id);
+  if (!code || !clientId || !DISCORD_CLIENT_SECRET) {
+    return res.redirect('/?denied=1');
+  }
+  try {
+    const tokenRes = await fetch('https://discord.com/api/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: DISCORD_CLIENT_SECRET,
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: `${PUBLIC_URL}/auth/discord/callback`,
+      }),
+    });
+    const tokenData = await tokenRes.json();
+    if (!tokenData.access_token) return res.redirect('/?denied=1');
+
+    const userRes = await fetch('https://discord.com/api/users/@me', {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    const user = await userRes.json();
+    if (!user || !user.id) return res.redirect('/?denied=1');
+
+    const allowed = await isUserAllowedInGuild(user.id);
+    if (!allowed) return res.redirect('/?denied=1');
+
+    const sessionId = crypto.randomBytes(24).toString('hex');
+    oauthSessions.set(sessionId, {
+      userId: user.id,
+      userTag: user.username,
+      expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+    });
+    res.setHeader('Set-Cookie', `admin_auth=${sessionId}; Path=/; HttpOnly; SameSite=Lax`);
+    res.redirect('/');
+  } catch (_) {
+    res.redirect('/?denied=1');
+  }
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
