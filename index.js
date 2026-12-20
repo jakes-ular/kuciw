@@ -36,6 +36,7 @@ function loadConfig() {
         viewCmd: '!v',
         viewAllowedRoleIds: [],
         giveawaySettings: { rollCmd: '!roll', rerollCmd: '!rel', menuCmd: '!d', allowedRoleIds: [] },
+        submissions: [],
         ...parsed,
         giveaways,
       };
