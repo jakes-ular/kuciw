@@ -385,6 +385,10 @@
 
       <button class="primary" onclick="sendDm()">Kirim DM</button>
       <div id="dmResult" class="msg"></div>
+
+      <hr style="border:none;border-top:1px solid #30363d;margin:20px 0;" />
+      <h2>DM Masuk (Inbox Bot)</h2>
+      <div id="dmInboxList" class="logs">Belum ada DM masuk.</div>
     </div>
 
     <div id="pageGiveawayList" class="card tab-page">
@@ -662,6 +666,13 @@
     let cachedRoles = [];
     let cachedMembers = [];
     let cachedChannels = [];
+
+    function replyToDm(userId) {
+      document.getElementById('dmUserSearch').value = '';
+      filterMembers();
+      document.getElementById('dmUserSelect').value = userId;
+      document.getElementById('dmContent').focus();
+    }
 
     function applyDmPreset(type) {
       if (type === 'clear') {
@@ -1100,6 +1111,21 @@
         logsEl.innerHTML = data.logs
           .map((l) => `<div class="log-item"><span class="badge">${l.time}</span><span class="badge">${l.source}</span>${l.message}</div>`)
           .join('');
+
+        const inboxEl = document.getElementById('dmInboxList');
+        if (data.dmInbox && data.dmInbox.length) {
+          inboxEl.innerHTML = data.dmInbox
+            .map(
+              (m) =>
+                `<div class="log-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <div><span class="badge">${m.time}</span><strong>${m.userTag}</strong>: ${m.content}</div>
+                  <button class="btn-sec" onclick="replyToDm('${m.userId}')">Balas</button>
+                </div>`
+            )
+            .join('');
+        } else {
+          inboxEl.innerHTML = '<div style="font-size:13px;color:#8b949e;">Belum ada DM masuk.</div>';
+        }
       } catch (e) {
         console.error(e);
       }

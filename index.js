@@ -15,6 +15,7 @@ const {
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
+  Partials,
 } = require('discord.js');
 
 const PORT = process.env.PORT || 3000;
@@ -60,7 +61,9 @@ const client = new Client({
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
     GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.DirectMessages,
   ],
+  partials: [Partials.Channel],
 });
 
 const app = express();
@@ -70,8 +73,9 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-// Ring buffer for recent logs shown in the web panel
+// Ring buffer for recent logs and incoming DMs shown in the web panel
 const recentLogs = [];
+const dmInbox = [];
 function addLog(source, message) {
   const entry = {
     time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
@@ -102,7 +106,20 @@ client.once('clientReady', async () => {
 });
 
 client.on('messageCreate', async (message) => {
-  if (message.author.bot || !message.guild) return;
+  if (message.author.bot) return;
+
+  if (!message.guild) {
+    const text = message.content || (message.attachments.size ? '[Lampiran]' : '[Kosong]');
+    dmInbox.unshift({
+      time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+      userId: message.author.id,
+      userTag: message.author.tag,
+      content: text,
+    });
+    if (dmInbox.length > 50) dmInbox.pop();
+    addLog('DM MASUK', `${message.author.tag}: ${text}`);
+    return;
+  }
 
   const content = message.content.trim().toLowerCase();
   if (content === '!ping') {
@@ -775,6 +792,7 @@ app.get('/api/status', (req, res) => {
     viewAllowedRoleIds: botConfig.viewAllowedRoleIds || [],
     giveaways: giveawaysWithParticipants,
     giveawaySettings: botConfig.giveawaySettings,
+    dmInbox,
     logs: recentLogs,
   });
 });
