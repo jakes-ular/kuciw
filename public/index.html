@@ -138,7 +138,7 @@
       <button class="tab-btn active" onclick="switchTab('pagePlain', this)">Chat Biasa</button>
       <button class="tab-btn" onclick="switchTab('pageSend', this)">Kirim Embed</button>
       <button class="tab-btn" onclick="switchTab('pageDm', this)">Kirim DM (PM)</button>
-      <button class="tab-btn" onclick="switchTab('pageDmInbox', this)">DM Masuk</button>
+      <button class="tab-btn" onclick="switchTab('pageDmInbox', this)">DM Masuk <span id="dmBadge" style="display:none;background:#da3633;color:#fff;padding:1px 7px;border-radius:10px;font-size:11px;margin-left:6px;">0</span></button>
       <button class="tab-btn" onclick="switchTab('pageGiveawayList', this)">Giveaway Aktif</button>
       <button class="tab-btn" onclick="switchTab('pageGiveaway', this)">Buat Giveaway</button>
       <button class="tab-btn" onclick="switchTab('pageTicket', this)">Panel Ticket</button>
@@ -1127,6 +1127,15 @@
         logsEl.innerHTML = data.logs
           .map((l) => `<div class="log-item"><span class="badge">${l.time}</span><span class="badge">${l.source}</span>${l.message}</div>`)
           .join('');
+
+        const unrepliedCount = (data.dmInbox || []).filter((m) => !m.replied).length;
+        const dmBadge = document.getElementById('dmBadge');
+        if (unrepliedCount > 0) {
+          dmBadge.textContent = unrepliedCount;
+          dmBadge.style.display = 'inline-block';
+        } else {
+          dmBadge.style.display = 'none';
+        }
 
         const inboxEl = document.getElementById('dmInboxList');
         if (data.dmInbox && data.dmInbox.length) {
