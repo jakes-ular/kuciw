@@ -854,10 +854,15 @@ app.get('/api/status', (req, res) => {
     });
     guild.members.cache.forEach((member) => {
       if (!member.user.bot) {
+        const mRoles = member.roles.cache
+          .filter((r) => r.name !== '@everyone' && !r.managed)
+          .sort((a, b) => b.position - a.position)
+          .map((r) => ({ id: r.id, name: r.name }));
         members.push({
           id: member.id,
           name: member.displayName || member.user.username,
           tag: member.user.username,
+          roles: mRoles,
         });
       }
     });

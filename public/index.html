@@ -526,7 +526,12 @@
       <h2>Kelola Role Member</h2>
       <label for="roleMemberSelect">Pilih Member</label>
       <input type="text" id="roleMemberSearch" placeholder="Cari nama member..." oninput="filterRoleMembers()" style="margin-bottom:6px;" />
-      <select id="roleMemberSelect"></select>
+      <select id="roleMemberSelect" onchange="renderSelectedMemberRoles()"></select>
+
+      <div style="margin-bottom:14px;">
+        <label>Role yang Dimiliki Member Ini (klik X untuk hapus)</label>
+        <div id="memberCurrentRoles" style="display:flex;flex-wrap:wrap;gap:6px;padding:10px;background:#0d1117;border:1px solid #30363d;border-radius:8px;min-height:42px;"></div>
+      </div>
 
       <label for="roleTargetSelect">Pilih Role</label>
       <select id="roleTargetSelect"></select>
@@ -761,6 +766,25 @@
       updateDmPreview();
     }
 
+    function renderSelectedMemberRoles() {
+      const userId = document.getElementById('roleMemberSelect').value;
+      const box = document.getElementById('memberCurrentRoles');
+      const m = cachedMembers.find((x) => x.id === userId);
+      if (!m || !m.roles || !m.roles.length) {
+        box.innerHTML = '<span style="font-size:12px;color:#8b949e;">Member ini belum memiliki role.</span>';
+        return;
+      }
+      box.innerHTML = m.roles
+        .map(
+          (r) =>
+            `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;background:#21262d;border:1px solid #30363d;border-radius:16px;font-size:12px;">
+              @${r.name}
+              <button type="button" onclick="assignRole('remove', '${r.id}')" style="width:auto;margin:0;padding:0 4px;background:transparent;border:none;color:#f85149;font-weight:700;cursor:pointer;">✕</button>
+            </span>`
+        )
+        .join('');
+    }
+
     function filterRoleMembers() {
       const q = document.getElementById('roleMemberSearch').value.toLowerCase();
       const sel = document.getElementById('roleMemberSelect');
@@ -772,11 +796,12 @@
         .map((m) => `<option value="${m.id}">${m.name} (@${m.tag})</option>`)
         .join('');
       if (current && filtered.some((m) => m.id === current)) sel.value = current;
+      renderSelectedMemberRoles();
     }
 
-    async function assignRole(action) {
+    async function assignRole(action, overrideRoleId = null) {
       const userId = document.getElementById('roleMemberSelect').value;
-      const roleId = document.getElementById('roleTargetSelect').value;
+      const roleId = overrideRoleId || document.getElementById('roleTargetSelect').value;
       const el = document.getElementById('roleAssignResult');
       if (!userId || !roleId) return;
 
@@ -1167,6 +1192,7 @@
               .join('');
             if (curRm) rmSel.value = curRm;
           }
+          renderSelectedMemberRoles();
         }
 
         const roleOpts = data.roles
