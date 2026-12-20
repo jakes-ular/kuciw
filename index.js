@@ -252,6 +252,41 @@ client.on('interactionCreate', async (interaction) => {
   }
 
   if (interaction.isButton()) {
+    if (interaction.customId === 'btn_dm_report') {
+      const modal = new ModalBuilder().setCustomId('modal_dm_report').setTitle('Form Report Player');
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('rep_target').setLabel('Nickname Roblox Pelanggar').setStyle(TextInputStyle.Short).setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('rep_roblox').setLabel('Nickname Roblox Kamu').setStyle(TextInputStyle.Short).setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('rep_discord').setLabel('Nickname Discord Kamu').setValue(interaction.user.tag).setStyle(TextInputStyle.Short).setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('rep_detail').setLabel('Alasan / Kronologi / Link Bukti').setStyle(TextInputStyle.Paragraph).setRequired(true)
+        )
+      );
+      return interaction.showModal(modal);
+    }
+
+    if (interaction.customId === 'btn_dm_suggest') {
+      const modal = new ModalBuilder().setCustomId('modal_dm_suggest').setTitle('Form Suggestion Game');
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('sug_roblox').setLabel('Nickname Roblox Kamu').setStyle(TextInputStyle.Short).setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('sug_discord').setLabel('Nickname Discord Kamu').setValue(interaction.user.tag).setStyle(TextInputStyle.Short).setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder().setCustomId('sug_detail').setLabel('Saran / Suggestion untuk Game').setStyle(TextInputStyle.Paragraph).setRequired(true)
+        )
+      );
+      return interaction.showModal(modal);
+    }
+
     if (interaction.customId === 'btn_create_ticket') {
       const guild = interaction.guild;
       const safeName = interaction.user.username.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 16) || 'user';
