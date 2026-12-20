@@ -1177,7 +1177,8 @@
         }
 
         const subEl = document.getElementById('submissionsList');
-        if (subs.length) {
+        const isTypingNote = document.activeElement && document.activeElement.id && document.activeElement.id.startsWith('subNote_');
+        if (!isTypingNote && subs.length) {
           const stMap = {
             pending: { label: 'Baru', bg: '#6e7681' },
             review: { label: 'Ditinjau', bg: '#9e6a03' },
@@ -1216,7 +1217,7 @@
                 </div>`;
             })
             .join('');
-        } else {
+        } else if (!isTypingNote) {
           subEl.innerHTML = '<div style="font-size:13px;color:#8b949e;">Belum ada report atau saran masuk.</div>';
         }
 
