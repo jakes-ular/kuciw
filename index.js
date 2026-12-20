@@ -111,6 +111,7 @@ client.on('messageCreate', async (message) => {
   if (!message.guild) {
     const text = message.content || (message.attachments.size ? '[Lampiran]' : '[Kosong]');
     dmInbox.unshift({
+      id: message.id,
       time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
       userId: message.author.id,
       userTag: message.author.tag,
@@ -947,6 +948,20 @@ app.post('/api/dm', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: `Gagal kirim DM (mungkin DM user dikunci): ${err.message}` });
   }
+});
+
+// API: Hapus DM dari Inbox (satu atau semua)
+app.post('/api/dm/delete', (req, res) => {
+  const { id, all } = req.body;
+  if (all) {
+    dmInbox.length = 0;
+    return res.json({ ok: true });
+  }
+  if (id) {
+    const idx = dmInbox.findIndex((m) => m.id === id);
+    if (idx !== -1) dmInbox.splice(idx, 1);
+  }
+  res.json({ ok: true });
 });
 
 // API: Simpan command & role yang diizinkan menggunakan command view panel

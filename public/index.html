@@ -138,6 +138,7 @@
       <button class="tab-btn active" onclick="switchTab('pagePlain', this)">Chat Biasa</button>
       <button class="tab-btn" onclick="switchTab('pageSend', this)">Kirim Embed</button>
       <button class="tab-btn" onclick="switchTab('pageDm', this)">Kirim DM (PM)</button>
+      <button class="tab-btn" onclick="switchTab('pageDmInbox', this)">DM Masuk</button>
       <button class="tab-btn" onclick="switchTab('pageGiveawayList', this)">Giveaway Aktif</button>
       <button class="tab-btn" onclick="switchTab('pageGiveaway', this)">Buat Giveaway</button>
       <button class="tab-btn" onclick="switchTab('pageTicket', this)">Panel Ticket</button>
@@ -385,9 +386,13 @@
 
       <button class="primary" onclick="sendDm()">Kirim DM</button>
       <div id="dmResult" class="msg"></div>
+    </div>
 
-      <hr style="border:none;border-top:1px solid #30363d;margin:20px 0;" />
-      <h2>DM Masuk (Inbox Bot)</h2>
+    <div id="pageDmInbox" class="card tab-page">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h2 style="margin:0;">DM Masuk (Inbox Bot)</h2>
+        <button class="btn-del" style="margin:0;padding:6px 12px;font-size:12px;" onclick="deleteDm(null, true)">Hapus Semua</button>
+      </div>
       <div id="dmInboxList" class="logs">Belum ada DM masuk.</div>
     </div>
 
@@ -668,10 +673,21 @@
     let cachedChannels = [];
 
     function replyToDm(userId) {
+      const dmBtn = Array.from(document.querySelectorAll('.tab-btn')).find((b) => b.textContent.includes('Kirim DM'));
+      if (dmBtn) switchTab('pageDm', dmBtn);
       document.getElementById('dmUserSearch').value = '';
       filterMembers();
       document.getElementById('dmUserSelect').value = userId;
       document.getElementById('dmContent').focus();
+    }
+
+    async function deleteDm(id, all = false) {
+      const res = await fetch('/api/dm/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, all }),
+      });
+      if (res.ok) refreshStatus();
     }
 
     function applyDmPreset(type) {
@@ -1119,7 +1135,10 @@
               (m) =>
                 `<div class="log-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <div><span class="badge">${m.time}</span><strong>${m.userTag}</strong>: ${m.content}</div>
-                  <button class="btn-sec" onclick="replyToDm('${m.userId}')">Balas</button>
+                  <div style="display:flex;gap:6px;flex-shrink:0;">
+                    <button class="btn-sec" onclick="replyToDm('${m.userId}')">Balas</button>
+                    <button class="btn-del" style="margin:0;padding:4px 10px;font-size:12px;" onclick="deleteDm('${m.id}', false)">Hapus</button>
+                  </div>
                 </div>`
             )
             .join('');
