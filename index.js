@@ -18,6 +18,7 @@ const {
 } = require('discord.js');
 
 const PORT = process.env.PORT || 3000;
+const PUBLIC_URL = process.env.PUBLIC_URL || `http://localhost:${PORT}`;
 const ROBLOX_API_KEY = process.env.ROBLOX_API_KEY || 'ganti_secret_key_ini';
 const CONFIG_PATH = path.join(__dirname, 'config.json');
 
@@ -322,7 +323,8 @@ client.on('interactionCreate', async (interaction) => {
       );
       const row2 = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('btn_v_gw_list').setLabel(`Giveaway Aktif (${gwCount})`).setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('btn_gw_open_modal').setLabel('Buat Giveaway').setStyle(ButtonStyle.Success)
+        new ButtonBuilder().setCustomId('btn_gw_open_modal').setLabel('Buat Giveaway').setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setLabel('🌐 Buka Web Dashboard').setStyle(ButtonStyle.Link).setURL(PUBLIC_URL)
       );
       return interaction.reply({ embeds: [embed], components: [row1, row2], ephemeral: true });
     }
