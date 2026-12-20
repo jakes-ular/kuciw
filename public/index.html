@@ -143,6 +143,7 @@
       <button class="tab-btn" onclick="switchTab('pageGiveawayList', this)">Giveaway Aktif</button>
       <button class="tab-btn" onclick="switchTab('pageGiveaway', this)">Buat Giveaway</button>
       <button class="tab-btn" onclick="switchTab('pageTicket', this)">Panel Ticket</button>
+      <button class="tab-btn" onclick="switchTab('pageTrading', this)">Panel Trading</button>
       <button class="tab-btn" onclick="switchTab('pageRole', this)">Kelola Role</button>
       <button class="tab-btn" onclick="switchTab('pageViewAccess', this)">Akses Command !v</button>
       <button class="tab-btn" onclick="switchTab('pageLogs', this)">Log Aktivitas</button>
@@ -524,6 +525,26 @@
       <div id="ticketResult" class="msg"></div>
     </div>
 
+    <div id="pageTrading" class="card tab-page">
+      <h2>Panel Trading (Akses Semua User)</h2>
+      <label for="tradingItemName">Tambah Item Trading</label>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input type="text" id="tradingItemName" placeholder="Nama item (contoh: Sword of Light)" style="margin-bottom:0;flex:1;" />
+        <button type="button" class="primary" style="width:auto;padding:9px 16px;" onclick="addTradingItem()">+ Tambah Item</button>
+      </div>
+      <div id="tradingItemsList" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px;"></div>
+
+      <hr style="border:none;border-top:1px solid #30363d;margin:16px 0;" />
+      <h2>Pasang Panel Trading ke Discord</h2>
+      <label for="tradingChannelSelect">Channel Panel Trading</label>
+      <input type="text" id="tradingChannelSearch" placeholder="Cari nama channel..." oninput="filterChannels('tradingChannelSearch', 'tradingChannelSelect')" style="margin-bottom:6px;" />
+      <select id="tradingChannelSelect"></select>
+      <label for="tradingPanelTitle">Judul Panel Trading</label>
+      <input type="text" id="tradingPanelTitle" value="🛒 Panel Trading" />
+      <button class="primary" onclick="deployTradingPanel()">Kirim Panel Trading</button>
+      <div id="tradingResult" class="msg"></div>
+    </div>
+
     <div id="pageRole" class="card tab-page">
       <h2>Kelola Role Member</h2>
       <label for="roleMemberSelect">Pilih Member</label>
@@ -782,6 +803,45 @@
         document.getElementById('dmFooter').value = 'Tim Moderasi • Immortal Origin Studio';
       }
       updateDmPreview();
+    }
+
+    async function addTradingItem() {
+      const input = document.getElementById('tradingItemName');
+      const name = input.value.trim();
+      if (!name) return;
+      const res = await fetch('/api/trading/items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'add', name }),
+      });
+      if (res.ok) {
+        input.value = '';
+        refreshStatus();
+      }
+    }
+
+    async function deleteTradingItem(name) {
+      const res = await fetch('/api/trading/items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete', name }),
+      });
+      if (res.ok) refreshStatus();
+    }
+
+    async function deployTradingPanel() {
+      const channelId = document.getElementById('tradingChannelSelect').value;
+      const title = document.getElementById('tradingPanelTitle').value.trim();
+      const res = await fetch('/api/panel/trading', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channelId, title }),
+      });
+      const el = document.getElementById('tradingResult');
+      el.style.color = res.ok ? '#3fb950' : '#f85149';
+      el.textContent = res.ok ? 'Panel Trading terkirim!' : 'Gagal mengirim Panel Trading.';
+      if (res.ok) refreshStatus();
+      setTimeout(() => (el.textContent = ''), 2500);
     }
 
     function renderSelectedMemberRoles() {
@@ -1176,6 +1236,7 @@
           ['channelSelect', 'channelSearch'],
           ['plainChannelSelect', 'plainChannelSearch'],
           ['ticketChannel', 'ticketChannelSearch'],
+          ['tradingChannelSelect', 'tradingChannelSearch'],
           ['gwChannelSelect', 'gwChannelSearch'],
         ].forEach(([id, searchId]) => {
           const el = document.getElementById(id);
@@ -1265,6 +1326,20 @@
         currentGiveaways = data.giveaways || [];
         renderGiveawayList();
         if (openParticipantsGwId) renderParticipantsModal(openParticipantsGwId);
+
+        const tradingListEl = document.getElementById('tradingItemsList');
+        const tItems = data.tradingItems || [];
+        tradingListEl.innerHTML = tItems.length
+          ? tItems
+              .map(
+                (name) =>
+                  `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;background:#21262d;border:1px solid #30363d;border-radius:16px;font-size:12px;">
+                    ${name}
+                    <button type="button" onclick="deleteTradingItem('${name.replace(/'/g, "\\'")}')" style="width:auto;margin:0;padding:0 4px;background:transparent;border:none;color:#f85149;font-weight:700;cursor:pointer;">✕</button>
+                  </span>`
+              )
+              .join('')
+          : '<span style="font-size:12px;color:#8b949e;">Belum ada item trading.</span>';
 
         const logsEl = document.getElementById('logs');
         logsEl.innerHTML = data.logs

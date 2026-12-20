@@ -16,6 +16,7 @@ const {
   TextInputBuilder,
   TextInputStyle,
   Partials,
+  StringSelectMenuBuilder,
 } = require('discord.js');
 
 const PORT = process.env.PORT || 3000;
@@ -37,6 +38,7 @@ function loadConfig() {
         viewAllowedRoleIds: [],
         giveawaySettings: { rollCmd: '!roll', rerollCmd: '!rel', menuCmd: '!d', allowedRoleIds: [] },
         submissions: [],
+        tradingItems: [],
         ...parsed,
         giveaways,
       };
@@ -251,7 +253,36 @@ client.on('interactionCreate', async (interaction) => {
     return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
   }
 
+  if (interaction.isStringSelectMenu() && interaction.customId === 'select_trade_item') {
+    const itemName = interaction.values[0];
+    const modal = new ModalBuilder().setCustomId(`modal_trade_post:${itemName}`).setTitle(`Trade: ${itemName.slice(0, 35)}`);
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder().setCustomId('trade_offer').setLabel('Penawaran / Harga / Dicari').setPlaceholder('Contoh: WTS 100k / WTB Item X').setStyle(TextInputStyle.Short).setRequired(true)
+      ),
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder().setCustomId('trade_roblox').setLabel('Nickname Roblox Kamu').setStyle(TextInputStyle.Short).setRequired(true)
+      ),
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder().setCustomId('trade_note').setLabel('Catatan Tambahan (Opsional)').setStyle(TextInputStyle.Paragraph).setRequired(false)
+      )
+    );
+    return interaction.showModal(modal);
+  }
+
   if (interaction.isButton()) {
+    if (interaction.customId === 'btn_open_trading') {
+      const items = botConfig.tradingItems || [];
+      if (!items.length) {
+        return interaction.reply({ content: 'Belum ada item trading yang diatur oleh admin di dashboard.', ephemeral: true });
+      }
+      const menu = new StringSelectMenuBuilder()
+        .setCustomId('select_trade_item')
+        .setPlaceholder('Pilih item yang mau di-trade...')
+        .addOptions(items.slice(0, 25).map((name) => ({ label: name, value: name })));
+      const row = new ActionRowBuilder().addComponents(menu);
+      return interaction.reply({ content: 'Pilih item untuk membuat postingan trading:', components: [row], ephemeral: true });
+    }
     if (interaction.customId === 'btn_dm_report') {
       const modal = new ModalBuilder().setCustomId('modal_dm_report').setTitle('Form Report Player');
       modal.addComponents(
@@ -597,6 +628,29 @@ client.on('interactionCreate', async (interaction) => {
     return;
   }
 
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('modal_trade_post:')) {
+    const itemName = interaction.customId.slice('modal_trade_post:'.length);
+    const offer = interaction.fields.getTextInputValue('trade_offer').trim();
+    const robloxNick = interaction.fields.getTextInputValue('trade_roblox').trim();
+    const note = interaction.fields.getTextInputValue('trade_note').trim() || '-';
+
+    const embed = new EmbedBuilder()
+      .setTitle(`🛒 Trading: ${itemName}`)
+      .setDescription(`Diposting oleh ${interaction.user}`)
+      .addFields(
+        { name: 'Item', value: itemName, inline: true },
+        { name: 'Nickname Roblox', value: robloxNick, inline: true },
+        { name: 'Penawaran / Harga', value: offer, inline: false },
+        { name: 'Catatan', value: note, inline: false }
+      )
+      .setColor('#3fb950')
+      .setTimestamp();
+
+    await interaction.channel.send({ embeds: [embed] });
+    addLog('TRADING', `${interaction.user.tag} (${robloxNick}) posting trade ${itemName}`);
+    return interaction.reply({ content: `Postingan trading **${itemName}** berhasil dikirim!`, ephemeral: true });
+  }
+
   if (interaction.isModalSubmit() && interaction.customId === 'modal_dm_report') {
     const target = interaction.fields.getTextInputValue('rep_target').trim();
     const robloxNick = interaction.fields.getTextInputValue('rep_roblox').trim();
@@ -896,6 +950,7 @@ app.get('/api/status', (req, res) => {
     giveawaySettings: botConfig.giveawaySettings,
     dmInbox,
     submissions: botConfig.submissions || [],
+    tradingItems: botConfig.tradingItems || [],
     logs: recentLogs,
   });
 });
@@ -1127,6 +1182,46 @@ app.post('/api/submission/delete', (req, res) => {
   botConfig.submissions = (botConfig.submissions || []).filter((s) => s.id !== id);
   saveConfig(botConfig);
   res.json({ ok: true });
+});
+
+// API: Tambah / Hapus item trading
+app.post('/api/trading/items', (req, res) => {
+  const { action, name } = req.body;
+  if (!botConfig.tradingItems) botConfig.tradingItems = [];
+  if (action === 'delete') {
+    botConfig.tradingItems = botConfig.tradingItems.filter((x) => x !== name);
+  } else if (name && name.trim()) {
+    const clean = name.trim().slice(0, 80);
+    if (!botConfig.tradingItems.includes(clean)) {
+      botConfig.tradingItems.push(clean);
+    }
+  }
+  saveConfig(botConfig);
+  res.json({ ok: true, tradingItems: botConfig.tradingItems });
+});
+
+// API: Kirim Panel Trading ke channel Discord
+app.post('/api/panel/trading', async (req, res) => {
+  const { channelId, title, description } = req.body;
+  if (!channelId) return res.status(400).json({ error: 'channelId wajib diisi' });
+  try {
+    const channel = await client.channels.fetch(channelId);
+    if (!channel || !channel.isTextBased()) {
+      return res.status(404).json({ error: 'Channel tidak ditemukan' });
+    }
+    const embed = new EmbedBuilder()
+      .setTitle(title || '🛒 Panel Trading')
+      .setDescription(description || 'Klik tombol di bawah ini untuk memilih item dan membuat postingan trading.')
+      .setColor('#3fb950');
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('btn_open_trading').setLabel('Buat Postingan Trading').setStyle(ButtonStyle.Success)
+    );
+    await channel.send({ embeds: [embed], components: [row] });
+    addLog('PANEL', `Kirim Panel Trading ke #${channel.name}`);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // API: Berikan atau hapus role member dari panel
