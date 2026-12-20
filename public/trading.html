@@ -61,6 +61,13 @@
   </style>
 </head>
 <body>
+  <div id="tradeLoginOverlay" style="position:fixed;inset:0;background:#0f1117;z-index:999;display:none;align-items:center;justify-content:center;padding:20px;">
+    <div style="width:100%;max-width:380px;background:#161b22;border:1px solid #30363d;border-radius:12px;padding:24px;text-align:center;">
+      <h2 style="margin:0 0 8px;color:#e6edf3;">🔒 Login Trading Hub</h2>
+      <p style="font-size:13px;color:#8b949e;margin:0 0 16px;">Login dengan akun Discord kamu untuk melihat & membuat postingan trading (berlaku 7 hari).</p>
+      <a href="/auth/discord?next=trading" style="display:block;text-decoration:none;background:#5865f2;color:#fff;padding:10px 14px;border-radius:8px;font-weight:600;font-size:14px;">Login dengan Discord</a>
+    </div>
+  </div>
   <div class="container">
     <header>
       <h1>🛒 Trading Hub</h1>
@@ -93,15 +100,14 @@
   <div id="createPostModal" class="modal-overlay" onclick="if(event.target===this)closeCreatePostModal()">
     <div class="modal-box">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <strong>➕ Buat Postingan Trading</strong>
+        <strong id="cpModalTitle">➕ Buat Postingan Trading</strong>
         <button class="btn-sec" onclick="closeCreatePostModal()">Tutup</button>
       </div>
       <select id="cpItem"></select>
       <input type="text" id="cpOffer" placeholder="Penawaran / Harga / Dicari (contoh: WTS 100k)" />
       <input type="text" id="cpRoblox" placeholder="Nickname Roblox Kamu" />
-      <input type="text" id="cpDiscord" placeholder="Username Discord Kamu (opsional)" />
       <input type="text" id="cpNote" placeholder="Catatan Tambahan (opsional)" />
-      <button onclick="submitCreatePost()">Kirim Postingan</button>
+      <button onclick="submitCreatePost()">Simpan Postingan</button>
     </div>
   </div>
 
@@ -126,21 +132,42 @@
 
   <script>
     let allPosts = [];
+    let allItems = [];
+    let currentUser = null;
+    let editingPostId = null;
     let activeRoomId = null;
 
-    function openCreatePostModal() {
+    function openCreatePostModal(postId = null) {
+      editingPostId = postId;
       const sel = document.getElementById('cpItem');
-      const items = Array.from(document.getElementById('itemFilter').options)
-        .map((o) => o.value)
-        .filter(Boolean);
-      sel.innerHTML = items.length
-        ? items.map((i) => `<option value="${i}">${i}</option>`).join('')
+      sel.innerHTML = allItems.length
+        ? allItems
+            .map((it) => {
+              const name = typeof it === 'string' ? it : it.name;
+              return `<option value="${name}">${name}</option>`;
+            })
+            .join('')
         : '<option value="Umum">Umum</option>';
-      document.getElementById('cpRoblox').value = document.getElementById('myRobloxNick').value.trim();
+
+      if (postId) {
+        const p = allPosts.find((x) => x.id === postId);
+        if (!p) return;
+        document.getElementById('cpModalTitle').textContent = '✏️ Edit Postingan Trading';
+        sel.value = p.itemName;
+        document.getElementById('cpOffer').value = p.offer;
+        document.getElementById('cpRoblox').value = p.robloxNick;
+        document.getElementById('cpNote').value = p.note === '-' ? '' : p.note;
+      } else {
+        document.getElementById('cpModalTitle').textContent = '➕ Buat Postingan Trading';
+        document.getElementById('cpOffer').value = '';
+        document.getElementById('cpRoblox').value = document.getElementById('myRobloxNick').value.trim();
+        document.getElementById('cpNote').value = '';
+      }
       document.getElementById('createPostModal').style.display = 'flex';
     }
 
     function closeCreatePostModal() {
+      editingPostId = null;
       document.getElementById('createPostModal').style.display = 'none';
     }
 
@@ -148,21 +175,35 @@
       const itemName = document.getElementById('cpItem').value;
       const offer = document.getElementById('cpOffer').value.trim();
       const robloxNick = document.getElementById('cpRoblox').value.trim();
-      const discordTag = document.getElementById('cpDiscord').value.trim();
       const note = document.getElementById('cpNote').value.trim();
       if (!offer || !robloxNick) return alert('Penawaran dan Nickname Roblox wajib diisi!');
 
-      const res = await fetch('/api/trading/posts', {
+      const endpoint = editingPostId ? '/api/trading/posts/edit' : '/api/trading/posts';
+      const body = editingPostId
+        ? { id: editingPostId, itemName, offer, robloxNick, note }
+        : { itemName, offer, robloxNick, note };
+
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ itemName, offer, robloxNick, discordTag, note }),
+        body: JSON.stringify(body),
       });
       if (res.ok) {
-        document.getElementById('cpOffer').value = '';
-        document.getElementById('cpNote').value = '';
         closeCreatePostModal();
         loadTrading();
+      } else {
+        const d = await res.json();
+        alert(d.error || 'Gagal menyimpan postingan.');
       }
+    }
+
+    async function deleteMyPost(id) {
+      const res = await fetch('/api/trading/posts/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      if (res.ok) loadTrading();
     }
 
     async function loadMyInventory() {
@@ -183,13 +224,26 @@
     async function loadTrading() {
       try {
         const res = await fetch('/api/trading/posts');
+        if (res.status === 401) {
+          document.getElementById('tradeLoginOverlay').style.display = 'flex';
+          return;
+        }
+        document.getElementById('tradeLoginOverlay').style.display = 'none';
         const data = await res.json();
+        currentUser = data.currentUser || null;
         allPosts = data.posts || [];
+        allItems = data.items || [];
 
         const sel = document.getElementById('itemFilter');
         const cur = sel.value;
-        const items = data.items || [];
-        sel.innerHTML = '<option value="">Semua Item</option>' + items.map((i) => `<option value="${i}">${i}</option>`).join('');
+        sel.innerHTML =
+          '<option value="">Semua Item</option>' +
+          allItems
+            .map((it) => {
+              const name = typeof it === 'string' ? it : it.name;
+              return `<option value="${name}">${name}</option>`;
+            })
+            .join('');
         if (cur) sel.value = cur;
 
         renderPosts();
@@ -220,9 +274,20 @@
       }
 
       grid.innerHTML = filtered
-        .map(
-          (p) => `
+        .map((p) => {
+          const itemObj = allItems.find((it) => (typeof it === 'string' ? it : it.name) === p.itemName);
+          const itemImg =
+            itemObj && typeof itemObj === 'object' && itemObj.imageUrl
+              ? `<img src="${itemObj.imageUrl}" style="width:100%;height:130px;object-fit:cover;border-radius:6px;margin-bottom:4px;" />`
+              : '';
+          const isOwner = currentUser && p.userId === currentUser.userId;
+          const ownerBtns = isOwner
+            ? `<button class="btn-sec" onclick="openCreatePostModal('${p.id}')" style="padding:8px 10px;font-size:12px;">✏️</button>
+               <button class="btn-sec" onclick="deleteMyPost('${p.id}')" style="padding:8px 10px;font-size:12px;color:#f85149;">🗑️</button>`
+            : '';
+          return `
           <div class="card">
+            ${itemImg}
             <div class="item-title">🛒 ${p.itemName}</div>
             <div class="meta">Roblox: <strong>${p.robloxNick}</strong> • Discord: ${p.discordTag}</div>
             <div class="offer-box"><strong>Penawaran / Dicari:</strong><br/>${p.offer}</div>
@@ -230,9 +295,10 @@
             <div class="actions">
               <button onclick="openOfferTrade('${p.id}')" style="flex:1;padding:8px 10px;font-size:13px;">🤝 Offer Trade</button>
               <a class="btn-dm" href="https://discord.com/users/${p.userId}" target="_blank">💬 DM</a>
+              ${ownerBtns}
             </div>
-          </div>`
-        )
+          </div>`;
+        })
         .join('');
     }
 

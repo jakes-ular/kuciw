@@ -119,16 +119,18 @@ app.get('/auth/discord', (req, res) => {
   if (!clientId || !DISCORD_CLIENT_SECRET) {
     return res.status(500).send('DISCORD_CLIENT_ID atau DISCORD_CLIENT_SECRET belum diisi di .env');
   }
+  const target = req.query.next === 'trading' ? 'trading' : 'admin';
   const redirectUri = `${PUBLIC_URL}/auth/discord/callback`;
-  const url = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=identify`;
+  const url = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=identify&state=${target}`;
   res.redirect(url);
 });
 
 app.get('/auth/discord/callback', async (req, res) => {
-  const { code } = req.query;
+  const { code, state } = req.query;
+  const isTrading = state === 'trading';
   const clientId = process.env.DISCORD_CLIENT_ID || (client.user && client.user.id);
   if (!code || !clientId || !DISCORD_CLIENT_SECRET) {
-    return res.redirect('/?denied=1');
+    return res.redirect(isTrading ? '/trading?denied=1' : '/?denied=1');
   }
   try {
     const tokenRes = await fetch('https://discord.com/api/oauth2/token', {
@@ -143,13 +145,26 @@ app.get('/auth/discord/callback', async (req, res) => {
       }),
     });
     const tokenData = await tokenRes.json();
-    if (!tokenData.access_token) return res.redirect('/?denied=1');
+    if (!tokenData.access_token) return res.redirect(isTrading ? '/trading?denied=1' : '/?denied=1');
 
     const userRes = await fetch('https://discord.com/api/users/@me', {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
     });
     const user = await userRes.json();
-    if (!user || !user.id) return res.redirect('/?denied=1');
+    if (!user || !user.id) return res.redirect(isTrading ? '/trading?denied=1' : '/?denied=1');
+
+    if (isTrading) {
+      const sid = crypto.randomBytes(24).toString('hex');
+      if (!botConfig.tradeSessions) botConfig.tradeSessions = {};
+      botConfig.tradeSessions[sid] = {
+        userId: user.id,
+        userTag: user.global_name || user.username,
+        expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+      };
+      saveConfig(botConfig);
+      res.setHeader('Set-Cookie', `trade_auth=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
+      return res.redirect('/trading');
+    }
 
     const allowed = await isUserAllowedInGuild(user.id);
     if (!allowed) return res.redirect('/?denied=1');
@@ -169,7 +184,7 @@ app.get('/auth/discord/callback', async (req, res) => {
     res.setHeader('Set-Cookie', `admin_auth=${sessionId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
     res.redirect('/');
   } catch (_) {
-    res.redirect('/?denied=1');
+    res.redirect(isTrading ? '/trading?denied=1' : '/?denied=1');
   }
 });
 
@@ -396,7 +411,12 @@ client.on('interactionCreate', async (interaction) => {
       const menu = new StringSelectMenuBuilder()
         .setCustomId('select_trade_item')
         .setPlaceholder('Pilih item yang mau di-trade...')
-        .addOptions(items.slice(0, 25).map((name) => ({ label: name, value: name })));
+        .addOptions(
+          items.slice(0, 25).map((it) => {
+            const name = typeof it === 'string' ? it : it.name;
+            return { label: name, value: name };
+          })
+        );
       const row = new ActionRowBuilder().addComponents(menu);
       return interaction.reply({ content: 'Pilih item untuk membuat postingan trading:', components: [row], ephemeral: true });
     }
@@ -1088,6 +1108,7 @@ app.get('/api/status', requireAdmin, (req, res) => {
     dmInbox,
     submissions: botConfig.submissions || [],
     tradingItems: botConfig.tradingItems || [],
+    tradingPosts: botConfig.tradingPosts || [],
     logs: recentLogs,
   });
 });
@@ -1433,9 +1454,29 @@ app.post('/api/trade/accept', (req, res) => {
   res.json({ ok: true, room });
 });
 
-// API: Ambil daftar postingan trading untuk web publik
+function getTradeUser(req) {
+  const cookie = req.headers.cookie || '';
+  const match = cookie.match(/trade_auth=([^;]+)/);
+  if (!match) return null;
+  const sid = decodeURIComponent(match[1]);
+  const sessions = botConfig.tradeSessions || {};
+  const s = sessions[sid];
+  if (!s || Date.now() >= s.expiresAt) {
+    if (s) {
+      delete sessions[sid];
+      saveConfig(botConfig);
+    }
+    return null;
+  }
+  return s;
+}
+
+// API: Ambil daftar postingan trading untuk web publik (wajib login Discord)
 app.get('/api/trading/posts', (req, res) => {
+  const tradeUser = getTradeUser(req);
+  if (!tradeUser) return res.status(401).json({ error: 'Login Discord diperlukan' });
   res.json({
+    currentUser: tradeUser,
     items: botConfig.tradingItems || [],
     posts: botConfig.tradingPosts || [],
   });
@@ -1443,7 +1484,9 @@ app.get('/api/trading/posts', (req, res) => {
 
 // API: Buat postingan trading langsung dari web /trading
 app.post('/api/trading/posts', (req, res) => {
-  const { itemName, offer, robloxNick, discordTag, note } = req.body;
+  const tradeUser = getTradeUser(req);
+  if (!tradeUser) return res.status(401).json({ error: 'Login Discord diperlukan' });
+  const { itemName, offer, robloxNick, note } = req.body;
   if (!itemName || !offer || !robloxNick) {
     return res.status(400).json({ error: 'Item, Penawaran, dan Nickname Roblox wajib diisi.' });
   }
@@ -1453,28 +1496,64 @@ app.post('/api/trading/posts', (req, res) => {
     itemName: itemName.trim().slice(0, 80),
     offer: offer.trim().slice(0, 300),
     robloxNick: robloxNick.trim().slice(0, 50),
-    discordTag: (discordTag || '-').trim().slice(0, 50),
-    userId: '',
+    discordTag: tradeUser.userTag,
+    userId: tradeUser.userId,
     note: (note || '-').trim().slice(0, 200),
     createdAt: Date.now(),
   };
   botConfig.tradingPosts.unshift(post);
   if (botConfig.tradingPosts.length > 200) botConfig.tradingPosts.pop();
   saveConfig(botConfig);
-  addLog('TRADING (WEB)', `${post.robloxNick} posting trade ${post.itemName}`);
+  addLog('TRADING (WEB)', `${post.robloxNick} (${tradeUser.userTag}) posting trade ${post.itemName}`);
   res.json({ ok: true, post });
 });
 
-// API: Tambah / Hapus item trading
+// API: Edit postingan trading (khusus pembuatnya)
+app.post('/api/trading/posts/edit', (req, res) => {
+  const tradeUser = getTradeUser(req);
+  if (!tradeUser) return res.status(401).json({ error: 'Login Discord diperlukan' });
+  const { id, itemName, offer, robloxNick, note } = req.body;
+  const post = (botConfig.tradingPosts || []).find((p) => p.id === id);
+  if (!post) return res.status(404).json({ error: 'Postingan tidak ditemukan.' });
+  if (post.userId !== tradeUser.userId) {
+    return res.status(403).json({ error: 'Hanya pembuat postingan yang bisa mengedit.' });
+  }
+  if (itemName) post.itemName = itemName.trim().slice(0, 80);
+  if (offer) post.offer = offer.trim().slice(0, 300);
+  if (robloxNick) post.robloxNick = robloxNick.trim().slice(0, 50);
+  post.note = (note || '-').trim().slice(0, 200);
+  saveConfig(botConfig);
+  res.json({ ok: true, post });
+});
+
+// API: Hapus postingan trading (pembuatnya atau admin)
+app.post('/api/trading/posts/delete', (req, res) => {
+  const isAdmin = isAdminAuthed(req);
+  const tradeUser = getTradeUser(req);
+  if (!isAdmin && !tradeUser) return res.status(401).json({ error: 'Unauthorized' });
+
+  const { id } = req.body;
+  const post = (botConfig.tradingPosts || []).find((p) => p.id === id);
+  if (!post) return res.status(404).json({ error: 'Postingan tidak ditemukan.' });
+  if (!isAdmin && post.userId !== tradeUser.userId) {
+    return res.status(403).json({ error: 'Hanya pembuat postingan atau admin yang bisa menghapus.' });
+  }
+  botConfig.tradingPosts = (botConfig.tradingPosts || []).filter((p) => p.id !== id);
+  saveConfig(botConfig);
+  res.json({ ok: true });
+});
+
+// API: Tambah / Hapus item trading (dengan nama & foto)
 app.post('/api/trading/items', requireAdmin, (req, res) => {
-  const { action, name } = req.body;
+  const { action, name, imageUrl } = req.body;
   if (!botConfig.tradingItems) botConfig.tradingItems = [];
   if (action === 'delete') {
-    botConfig.tradingItems = botConfig.tradingItems.filter((x) => x !== name);
+    botConfig.tradingItems = botConfig.tradingItems.filter((x) => (typeof x === 'string' ? x : x.name) !== name);
   } else if (name && name.trim()) {
     const clean = name.trim().slice(0, 80);
-    if (!botConfig.tradingItems.includes(clean)) {
-      botConfig.tradingItems.push(clean);
+    const exists = botConfig.tradingItems.some((x) => (typeof x === 'string' ? x : x.name) === clean);
+    if (!exists) {
+      botConfig.tradingItems.push({ name: clean, imageUrl: (imageUrl || '').trim() });
     }
   }
   saveConfig(botConfig);
