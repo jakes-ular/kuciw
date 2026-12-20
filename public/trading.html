@@ -85,6 +85,8 @@
       opacity: 0; pointer-events: none; transition: opacity 0.15s;
     }
     .dock-item:hover .dock-tooltip { opacity: 1; }
+    .trade-page { display: none; }
+    .trade-page.active { display: block; }
   </style>
 </head>
 <body>
@@ -96,9 +98,18 @@
     </div>
   </div>
   <div class="container">
+    <header style="margin-bottom:14px;">
+      <h1>Trading Hub</h1>
+      <span id="countBadge" style="font-size:13px;color:#a1a1aa;">Memuat...</span>
+    </header>
+
     <div class="dock-wrap">
       <div class="mac-dock" id="macDock">
-        <div class="dock-item" onclick="toggleSearchBar()">
+        <div class="dock-item" onclick="switchTradePage('tradePageMarket')">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span class="dock-tooltip">Marketplace</span>
+        </div>
+        <div class="dock-item" onclick="switchTradePage('tradePageSearch'); document.getElementById('searchInput').focus()">
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           <span class="dock-tooltip">Cari Item</span>
         </div>
@@ -106,13 +117,9 @@
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
           <span class="dock-tooltip">Buat Postingan</span>
         </div>
-        <div class="dock-item" onclick="document.getElementById('myRobloxNick').focus()">
+        <div class="dock-item" onclick="switchTradePage('tradePageInventory')">
           <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           <span class="dock-tooltip">Inventory Roblox</span>
-        </div>
-        <div class="dock-item" onclick="document.getElementById('searchInput').value='';document.getElementById('itemFilter').value='';renderPosts()">
-          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-          <span class="dock-tooltip">Semua Item</span>
         </div>
         <div class="dock-item" onclick="loadTrading()">
           <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -121,32 +128,31 @@
       </div>
     </div>
 
-    <header>
-      <h1>🛒 Trading Hub</h1>
-      <div class="row">
-        <span id="countBadge" style="font-size:13px;color:#8b949e;">Memuat...</span>
-        <button onclick="openCreatePostModal()">➕ Buat Postingan</button>
-      </div>
-    </header>
-
-    <div class="my-box">
-      <div class="row">
-        <input type="text" id="myRobloxNick" placeholder="Masukkan Nickname Roblox kamu..." style="flex:1;min-width:200px;" />
-        <button class="btn-sec" onclick="loadMyInventory()">🎒 Muat Inventory Roblox</button>
-      </div>
-      <div id="myInventoryBox" style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;color:#8b949e;">
-        Masukkan nickname Roblox kamu untuk melihat inventory dalam game & mulai Offer Trade.
-      </div>
+    <div id="tradePageMarket" class="trade-page active">
+      <div id="postsGrid" class="grid"></div>
     </div>
 
-    <div class="filters">
-      <input type="text" id="searchInput" placeholder="Cari item, penawaran, atau nick Roblox..." oninput="renderPosts()" />
-      <select id="itemFilter" onchange="renderPosts()">
-        <option value="">Semua Item</option>
-      </select>
+    <div id="tradePageSearch" class="trade-page">
+      <div class="filters">
+        <input type="text" id="searchInput" placeholder="Cari item, penawaran, atau nick Roblox..." oninput="renderPosts()" />
+        <select id="itemFilter" onchange="renderPosts()">
+          <option value="">Semua Item</option>
+        </select>
+      </div>
+      <div id="searchPostsGrid" class="grid"></div>
     </div>
 
-    <div id="postsGrid" class="grid"></div>
+    <div id="tradePageInventory" class="trade-page">
+      <div class="my-box">
+        <div class="row">
+          <input type="text" id="myRobloxNick" placeholder="Masukkan Nickname Roblox kamu..." style="flex:1;min-width:200px;" />
+          <button class="btn-sec" onclick="loadMyInventory()">Muat Inventory Roblox</button>
+        </div>
+        <div id="myInventoryBox" style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;color:#8b949e;">
+          Masukkan nickname Roblox kamu untuk melihat inventory dalam game & mulai Offer Trade.
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="createPostModal" class="modal-overlay" onclick="if(event.target===this)closeCreatePostModal()">
@@ -319,39 +325,39 @@
       });
 
       document.getElementById('countBadge').textContent = `${filtered.length} penawaran aktif`;
-      const grid = document.getElementById('postsGrid');
-      if (!filtered.length) {
-        grid.innerHTML = '<div style="color:#8b949e;font-size:14px;">Belum ada postingan trading.</div>';
-        return;
-      }
+      const html = filtered.length
+        ? filtered
+            .map((p) => {
+              const itemObj = allItems.find((it) => (typeof it === 'string' ? it : it.name) === p.itemName);
+              const itemImg =
+                itemObj && typeof itemObj === 'object' && itemObj.imageUrl
+                  ? `<img src="${itemObj.imageUrl}" style="width:100%;height:130px;object-fit:cover;border-radius:6px;margin-bottom:4px;" />`
+                  : '';
+              const isOwner = currentUser && p.userId === currentUser.userId;
+              const ownerBtns = isOwner
+                ? `<button class="btn-sec" onclick="openCreatePostModal('${p.id}')" style="padding:8px 10px;font-size:12px;">Edit</button>
+                   <button class="btn-sec" onclick="deleteMyPost('${p.id}')" style="padding:8px 10px;font-size:12px;color:#f85149;">Hapus</button>`
+                : '';
+              return `
+              <div class="card">
+                ${itemImg}
+                <div class="item-title">${p.itemName}</div>
+                <div class="meta">Roblox: <strong>${p.robloxNick}</strong> • Discord: ${p.discordTag}</div>
+                <div class="offer-box"><strong>Penawaran / Dicari:</strong><br/>${p.offer}</div>
+                ${p.note && p.note !== '-' ? `<div class="meta">Catatan: ${p.note}</div>` : ''}
+                <div class="actions">
+                  <button onclick="openOfferTrade('${p.id}')" style="flex:1;padding:8px 10px;font-size:13px;">Offer Trade</button>
+                  <a class="btn-dm" href="https://discord.com/users/${p.userId}" target="_blank">DM</a>
+                  ${ownerBtns}
+                </div>
+              </div>`;
+            })
+            .join('')
+        : '<div style="color:#8b949e;font-size:14px;">Belum ada postingan trading.</div>';
 
-      grid.innerHTML = filtered
-        .map((p) => {
-          const itemObj = allItems.find((it) => (typeof it === 'string' ? it : it.name) === p.itemName);
-          const itemImg =
-            itemObj && typeof itemObj === 'object' && itemObj.imageUrl
-              ? `<img src="${itemObj.imageUrl}" style="width:100%;height:130px;object-fit:cover;border-radius:6px;margin-bottom:4px;" />`
-              : '';
-          const isOwner = currentUser && p.userId === currentUser.userId;
-          const ownerBtns = isOwner
-            ? `<button class="btn-sec" onclick="openCreatePostModal('${p.id}')" style="padding:8px 10px;font-size:12px;">✏️</button>
-               <button class="btn-sec" onclick="deleteMyPost('${p.id}')" style="padding:8px 10px;font-size:12px;color:#f85149;">🗑️</button>`
-            : '';
-          return `
-          <div class="card">
-            ${itemImg}
-            <div class="item-title">🛒 ${p.itemName}</div>
-            <div class="meta">Roblox: <strong>${p.robloxNick}</strong> • Discord: ${p.discordTag}</div>
-            <div class="offer-box"><strong>Penawaran / Dicari:</strong><br/>${p.offer}</div>
-            ${p.note && p.note !== '-' ? `<div class="meta">Catatan: ${p.note}</div>` : ''}
-            <div class="actions">
-              <button onclick="openOfferTrade('${p.id}')" style="flex:1;padding:8px 10px;font-size:13px;">🤝 Offer Trade</button>
-              <a class="btn-dm" href="https://discord.com/users/${p.userId}" target="_blank">💬 DM</a>
-              ${ownerBtns}
-            </div>
-          </div>`;
-        })
-        .join('');
+      document.getElementById('postsGrid').innerHTML = html;
+      const searchGrid = document.getElementById('searchPostsGrid');
+      if (searchGrid) searchGrid.innerHTML = html;
     }
 
     async function openOfferTrade(postId) {
@@ -444,10 +450,9 @@
     setInterval(loadTrading, 5000);
     setInterval(refreshTradeRoom, 2000);
 
-    function toggleSearchBar() {
-      const inp = document.getElementById('searchInput');
-      inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      inp.focus();
+    function switchTradePage(pageId) {
+      document.querySelectorAll('.trade-page').forEach((p) => p.classList.remove('active'));
+      document.getElementById(pageId).classList.add('active');
     }
 
     // macOS Dock proximity magnification animation
