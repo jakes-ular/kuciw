@@ -318,18 +318,10 @@ client.on('interactionCreate', async (interaction) => {
         )
         .setColor('#5865f2');
 
-      const row1 = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('btn_v_plain').setLabel('Chat Biasa').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('btn_v_send_embed').setLabel('Kirim Embed').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('btn_v_dm').setLabel('Kirim DM (PM)').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('btn_v_deploy_ticket').setLabel('Pasang Ticket').setStyle(ButtonStyle.Danger)
-      );
-      const row2 = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('btn_v_gw_list').setLabel(`Giveaway Aktif (${gwCount})`).setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('btn_gw_open_modal').setLabel('Buat Giveaway').setStyle(ButtonStyle.Success),
+      const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setLabel('🌐 Buka Web Dashboard').setStyle(ButtonStyle.Link).setURL(PUBLIC_URL)
       );
-      return interaction.reply({ embeds: [embed], components: [row1, row2], ephemeral: true });
+      return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
     }
 
     if (interaction.customId === 'btn_v_plain') {
