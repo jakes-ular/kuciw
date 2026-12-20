@@ -875,9 +875,31 @@ function buildMessagePayload({ content, embed, buttons }) {
   return payload;
 }
 
+// API: Ambil 20 pesan terakhir di channel untuk fitur Reply
+app.get('/api/messages', async (req, res) => {
+  const { channelId } = req.query;
+  if (!channelId) return res.status(400).json({ error: 'channelId wajib diisi' });
+  try {
+    const channel = await client.channels.fetch(channelId);
+    if (!channel || !channel.isTextBased()) {
+      return res.status(404).json({ error: 'Channel tidak ditemukan' });
+    }
+    const msgs = await channel.messages.fetch({ limit: 20 });
+    const list = Array.from(msgs.values()).map((m) => ({
+      id: m.id,
+      author: m.author.tag,
+      isBot: m.author.bot,
+      preview: (m.content || (m.embeds[0] && m.embeds[0].title) || '[Embed/Lampiran]').slice(0, 60),
+    }));
+    res.json({ messages: list });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // API: Kirim pesan (teks &/atau embed) dari panel ke channel Discord
 app.post('/api/send', async (req, res) => {
-  const { channelId, content, embed, buttons } = req.body;
+  const { channelId, content, embed, buttons, replyToMessageId } = req.body;
   if (!channelId || (!content && !embed)) {
     return res.status(400).json({ error: 'channelId dan minimal content atau embed wajib diisi' });
   }
@@ -889,6 +911,9 @@ app.post('/api/send', async (req, res) => {
     }
 
     const payload = buildMessagePayload({ content, embed, buttons });
+    if (replyToMessageId) {
+      payload.reply = { messageReference: replyToMessageId, failIfNotExists: false };
+    }
     if (embed && embed.mediaPosition === 'below' && payload.files && payload.embeds) {
       const files = payload.files;
       delete payload.files;
