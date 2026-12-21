@@ -1,6 +1,9 @@
 if (typeof globalThis.File === 'undefined') {
   globalThis.File = class File {};
 }
+try {
+  process.env.FFMPEG_PATH = require('ffmpeg-static');
+} catch (_) {}
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
@@ -252,6 +255,11 @@ function getOrCreateMusicState(guild, voiceChannel, textChannel) {
     });
     state = { connection: null, player, queue: [], current: null, searchResults: new Map() };
     player.on(AudioPlayerStatus.Idle, () => playNextInGuild(guild.id, textChannel));
+    player.on('error', (err) => {
+      console.error('AudioPlayer error:', err);
+      if (textChannel) textChannel.send(`⚠️ Audio error: ${err.message}`).catch(() => {});
+      playNextInGuild(guild.id, textChannel);
+    });
     musicQueues.set(guild.id, state);
   }
   if (!state.connection || state.connection.state.status === 'destroyed') {
