@@ -232,7 +232,7 @@ async function playNextInGuild(guildId, textChannel) {
   state.current = next;
   try {
     const ytdl = await getYtdl();
-    const stream = await ytdl.getStream(next.url, { filter: 'audioonly', quality: 'highestaudio' });
+    const stream = await ytdl.download(next.url, { filter: 'audioonly', quality: 'highestaudio' });
     const resource = createAudioResource(stream);
     state.player.play(resource);
     if (textChannel) {
