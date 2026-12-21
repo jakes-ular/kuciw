@@ -9,7 +9,12 @@ const express = require('express');
 let ytdlPromise = null;
 async function getYtdl() {
   if (!ytdlPromise) {
-    ytdlPromise = import('@distube/ytdl-core').then((m) => m.default || m);
+    ytdlPromise = import('@distube/ytdl-core').then((m) => {
+      if (typeof m === 'function') return m;
+      if (typeof m.default === 'function') return m.default;
+      if (m.default && typeof m.default.default === 'function') return m.default.default;
+      return m.ytdl || m;
+    });
   }
   return ytdlPromise;
 }
