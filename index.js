@@ -1,29 +1,11 @@
 if (typeof globalThis.File === 'undefined') {
   globalThis.File = class File {};
 }
-try {
-  process.env.FFMPEG_PATH = require('ffmpeg-static');
-} catch (_) {}
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
-let ytdlPromise = null;
-async function getYtdl() {
-  if (!ytdlPromise) {
-    ytdlPromise = import('@distube/ytdl-core').then((m) => new m.Ytdl());
-  }
-  return ytdlPromise;
-}
-const yts = require('yt-search');
-const {
-  joinVoiceChannel,
-  createAudioPlayer,
-  createAudioResource,
-  AudioPlayerStatus,
-  NoSubscriberBehavior,
-} = require('@discordjs/voice');
 const {
   Client,
   GatewayIntentBits,
@@ -64,7 +46,6 @@ function loadConfig() {
         submissions: [],
         tradingItems: [],
         tradingPosts: [],
-        musicSettings: { prefix: '!', playCmd: 'play', joinCmd: 'join', skipCmd: 'skip', stopCmd: 'stop' },
         ...parsed,
         giveaways,
       };
@@ -91,7 +72,6 @@ const client = new Client({
     GatewayIntentBits.MessageContent,
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.DirectMessages,
-    GatewayIntentBits.GuildVoiceStates,
   ],
   partials: [Partials.Channel],
 });
@@ -222,56 +202,6 @@ app.get('/trading', (req, res) => {
 // Ring buffer for recent logs and incoming DMs shown in the web panel
 const recentLogs = [];
 const dmInbox = [];
-const musicQueues = new Map(); // guildId -> { connection, player, queue: [], current: null, searchCache: Map }
-
-async function playNextInGuild(guildId, textChannel) {
-  const state = musicQueues.get(guildId);
-  if (!state) return;
-  const next = state.queue.shift();
-  if (!next) {
-    state.current = null;
-    return;
-  }
-  state.current = next;
-  try {
-    const ytdl = await getYtdl();
-    const stream = await ytdl.download(next.url, { filter: 'audioonly', quality: 'highestaudio' });
-    const resource = createAudioResource(stream);
-    state.player.play(resource);
-    if (textChannel) {
-      textChannel.send(`🎵 Memutar sekarang: **${next.title}**`).catch(() => {});
-    }
-  } catch (err) {
-    if (textChannel) textChannel.send(`Gagal memutar **${next.title}**: ${err.message}`).catch(() => {});
-    playNextInGuild(guildId, textChannel);
-  }
-}
-
-function getOrCreateMusicState(guild, voiceChannel, textChannel) {
-  let state = musicQueues.get(guild.id);
-  if (!state) {
-    const player = createAudioPlayer({
-      behaviors: { noSubscriber: NoSubscriberBehavior.Pause },
-    });
-    state = { connection: null, player, queue: [], current: null, searchResults: new Map() };
-    player.on(AudioPlayerStatus.Idle, () => playNextInGuild(guild.id, textChannel));
-    player.on('error', (err) => {
-      console.error('AudioPlayer error:', err);
-      if (textChannel) textChannel.send(`⚠️ Audio error: ${err.message}`).catch(() => {});
-      playNextInGuild(guild.id, textChannel);
-    });
-    musicQueues.set(guild.id, state);
-  }
-  if (!state.connection || state.connection.state.status === 'destroyed') {
-    state.connection = joinVoiceChannel({
-      channelId: voiceChannel.id,
-      guildId: guild.id,
-      adapterCreator: guild.voiceAdapterCreator,
-    });
-    state.connection.subscribe(state.player);
-  }
-  return state;
-}
 function addLog(source, message) {
   const entry = {
     time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
@@ -331,90 +261,6 @@ client.on('messageCreate', async (message) => {
   }
 
   const content = message.content.trim().toLowerCase();
-  const ms = botConfig.musicSettings || { prefix: '!', playCmd: 'play', joinCmd: 'join', skipCmd: 'skip', stopCmd: 'stop' };
-  const pfx = (ms.prefix || '!').toLowerCase();
-
-  if (content.startsWith(pfx)) {
-    const rawArgs = message.content.trim().slice(pfx.length).trim();
-    const spaceIdx = rawArgs.indexOf(' ');
-    const cmdName = (spaceIdx === -1 ? rawArgs : rawArgs.slice(0, spaceIdx)).toLowerCase();
-    const query = spaceIdx === -1 ? '' : rawArgs.slice(spaceIdx + 1).trim();
-
-    if (cmdName === (ms.joinCmd || 'join').toLowerCase()) {
-      const vc = message.member.voice.channel;
-      if (!vc) return message.reply('Masuk ke voice channel dulu!');
-      getOrCreateMusicState(message.guild, vc, message.channel);
-      return message.reply(`🔊 Bergabung ke **${vc.name}**!`);
-    }
-
-    if (cmdName === (ms.skipCmd || 'skip').toLowerCase()) {
-      const state = musicQueues.get(message.guild.id);
-      if (!state || !state.current) return message.reply('Tidak ada lagu yang sedang diputar.');
-      state.player.stop();
-      return message.reply('⏭️ Lagu di-skip!');
-    }
-
-    if (cmdName === (ms.stopCmd || 'stop').toLowerCase()) {
-      const state = musicQueues.get(message.guild.id);
-      if (state) {
-        state.queue = [];
-        state.current = null;
-        state.player.stop();
-        if (state.connection) state.connection.destroy();
-        musicQueues.delete(message.guild.id);
-      }
-      return message.reply('⏹️ Musik dihentikan dan keluar dari voice.');
-    }
-
-    if (cmdName === (ms.playCmd || 'play').toLowerCase()) {
-      const vc = message.member.voice.channel;
-      if (!vc) return message.reply('Masuk ke voice channel dulu sebelum memutar lagu!');
-      if (!query) return message.reply(`Ketik judul/lirik/link lagu. Contoh: \`${pfx}${ms.playCmd} lathi\``);
-
-      const state = getOrCreateMusicState(message.guild, vc, message.channel);
-
-      if (/^https?:\/\//i.test(query)) {
-        try {
-          const ytdl = await getYtdl();
-          const info = await ytdl.getBasicInfo(query);
-          const song = { title: info.videoDetails.title, url: query };
-          state.queue.push(song);
-          if (!state.current) {
-            await playNextInGuild(message.guild.id, message.channel);
-          } else {
-            message.reply(`➕ Ditambahkan ke antrean: **${song.title}**`);
-          }
-        } catch (err) {
-          message.reply(`Gagal memuat link: ${err.message}`);
-        }
-        return;
-      }
-
-      try {
-        const searchRes = await yts(query);
-        const results = (searchRes.videos || []).slice(0, 5);
-        if (!results.length) return message.reply('Lagu tidak ditemukan.');
-        const searchId = Date.now().toString(36);
-        state.searchResults.set(searchId, results.map((r) => ({ title: r.title, url: r.url, duration: r.timestamp })));
-
-        const menu = new StringSelectMenuBuilder()
-          .setCustomId(`select_song:${searchId}`)
-          .setPlaceholder('Pilih lagu yang ingin diputar...')
-          .addOptions(
-            results.map((r, i) => ({
-              label: `${i + 1}. ${r.title}`.slice(0, 100),
-              description: `Durasi: ${r.timestamp || '-'}`,
-              value: String(i),
-            }))
-          );
-        const row = new ActionRowBuilder().addComponents(menu);
-        return message.reply({ content: `🔎 Hasil pencarian untuk **"${query}"** (pilih salah satu):`, components: [row] });
-      } catch (err) {
-        return message.reply(`Gagal mencari lagu: ${err.message}`);
-      }
-    }
-  }
-
   if (content === '!ping') {
     message.reply('Pong!');
     addLog('DISCORD', `${message.author.tag} -> !ping`);
@@ -540,23 +386,6 @@ client.on('interactionCreate', async (interaction) => {
       new ButtonBuilder().setCustomId('btn_gw_cmd_reroll').setLabel('Reroll Pemenang').setStyle(ButtonStyle.Secondary)
     );
     return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
-  }
-
-  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('select_song:')) {
-    const searchId = interaction.customId.slice('select_song:'.length);
-    const state = musicQueues.get(interaction.guild.id);
-    const list = state && state.searchResults.get(searchId);
-    if (!list) return interaction.reply({ content: 'Pencarian sudah kadaluarsa.', ephemeral: true });
-    const chosen = list[Number(interaction.values[0])];
-    if (!chosen) return interaction.reply({ content: 'Pilihan tidak valid.', ephemeral: true });
-
-    state.queue.push(chosen);
-    if (!state.current) {
-      await interaction.update({ content: `🎵 Memuat **${chosen.title}**...`, components: [] });
-      await playNextInGuild(interaction.guild.id, interaction.channel);
-      return;
-    }
-    return interaction.update({ content: `➕ Ditambahkan ke antrean: **${chosen.title}**`, components: [] });
   }
 
   if (interaction.isStringSelectMenu() && interaction.customId === 'select_trade_item') {
@@ -1283,7 +1112,6 @@ app.get('/api/status', requireAdmin, (req, res) => {
     submissions: botConfig.submissions || [],
     tradingItems: botConfig.tradingItems || [],
     tradingPosts: botConfig.tradingPosts || [],
-    musicSettings: botConfig.musicSettings || { prefix: '!', playCmd: 'play', joinCmd: 'join', skipCmd: 'skip', stopCmd: 'stop' },
     logs: recentLogs,
   });
 });
@@ -1789,21 +1617,6 @@ app.post('/api/role/assign', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: `Gagal ubah role (pastikan posisi role bot lebih tinggi): ${err.message}` });
   }
-});
-
-// API: Simpan pengaturan command Music & Voice
-app.post('/api/music/settings', requireAdmin, (req, res) => {
-  const { prefix, playCmd, joinCmd, skipCmd, stopCmd } = req.body;
-  botConfig.musicSettings = {
-    prefix: (prefix || '!').trim(),
-    playCmd: (playCmd || 'play').trim(),
-    joinCmd: (joinCmd || 'join').trim(),
-    skipCmd: (skipCmd || 'skip').trim(),
-    stopCmd: (stopCmd || 'stop').trim(),
-  };
-  saveConfig(botConfig);
-  addLog('MUSIC', `Update command musik (prefix: ${botConfig.musicSettings.prefix})`);
-  res.json({ ok: true });
 });
 
 // API: Hapus DM dari Inbox (satu atau semua)
