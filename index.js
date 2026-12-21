@@ -544,8 +544,9 @@ client.on('interactionCreate', async (interaction) => {
 
     state.queue.push(chosen);
     if (!state.current) {
+      await interaction.update({ content: `🎵 Memuat **${chosen.title}**...`, components: [] });
       await playNextInGuild(interaction.guild.id, interaction.channel);
-      return interaction.update({ content: `🎵 Memutar **${chosen.title}**`, components: [] });
+      return;
     }
     return interaction.update({ content: `➕ Ditambahkan ke antrean: **${chosen.title}**`, components: [] });
   }
