@@ -9,12 +9,7 @@ const express = require('express');
 let ytdlPromise = null;
 async function getYtdl() {
   if (!ytdlPromise) {
-    ytdlPromise = import('@distube/ytdl-core').then((m) => {
-      if (typeof m === 'function') return m;
-      if (typeof m.default === 'function') return m.default;
-      if (m.default && typeof m.default.default === 'function') return m.default.default;
-      return m.ytdl || m;
-    });
+    ytdlPromise = import('@distube/ytdl-core').then((m) => new m.Ytdl());
   }
   return ytdlPromise;
 }
@@ -237,7 +232,7 @@ async function playNextInGuild(guildId, textChannel) {
   state.current = next;
   try {
     const ytdl = await getYtdl();
-    const stream = ytdl(next.url, { filter: 'audioonly', quality: 'highestaudio', highWaterMark: 1 << 25 });
+    const stream = await ytdl.getStream(next.url, { filter: 'audioonly', quality: 'highestaudio' });
     const resource = createAudioResource(stream);
     state.player.play(resource);
     if (textChannel) {
