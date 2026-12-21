@@ -1,3 +1,6 @@
+if (typeof globalThis.File === 'undefined') {
+  globalThis.File = class File {};
+}
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
