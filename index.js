@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const play = require('play-dl');
+const yts = require('yt-search');
 const {
   joinVoiceChannel,
   createAudioPlayer,
@@ -371,10 +372,11 @@ client.on('messageCreate', async (message) => {
       }
 
       try {
-        const results = await play.search(query, { limit: 5 });
+        const searchRes = await yts(query);
+        const results = (searchRes.videos || []).slice(0, 5);
         if (!results.length) return message.reply('Lagu tidak ditemukan.');
         const searchId = Date.now().toString(36);
-        state.searchResults.set(searchId, results.map((r) => ({ title: r.title, url: r.url, duration: r.durationRaw })));
+        state.searchResults.set(searchId, results.map((r) => ({ title: r.title, url: r.url, duration: r.timestamp })));
 
         const menu = new StringSelectMenuBuilder()
           .setCustomId(`select_song:${searchId}`)
@@ -382,7 +384,7 @@ client.on('messageCreate', async (message) => {
           .addOptions(
             results.map((r, i) => ({
               label: `${i + 1}. ${r.title}`.slice(0, 100),
-              description: `Durasi: ${r.durationRaw || '-'}`,
+              description: `Durasi: ${r.timestamp || '-'}`,
               value: String(i),
             }))
           );
