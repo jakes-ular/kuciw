@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
-const play = require('play-dl');
+const ytdl = require('@distube/ytdl-core');
 const yts = require('yt-search');
 const {
   joinVoiceChannel,
@@ -222,8 +222,8 @@ async function playNextInGuild(guildId, textChannel) {
   }
   state.current = next;
   try {
-    const stream = await play.stream(next.url);
-    const resource = createAudioResource(stream.stream, { inputType: stream.type });
+    const stream = ytdl(next.url, { filter: 'audioonly', quality: 'highestaudio', highWaterMark: 1 << 25 });
+    const resource = createAudioResource(stream);
     state.player.play(resource);
     if (textChannel) {
       textChannel.send(`🎵 Memutar sekarang: **${next.title}**`).catch(() => {});
@@ -357,8 +357,8 @@ client.on('messageCreate', async (message) => {
 
       if (/^https?:\/\//i.test(query)) {
         try {
-          const info = await play.video_basic_info(query);
-          const song = { title: info.video_details.title, url: query };
+          const info = await ytdl.getBasicInfo(query);
+          const song = { title: info.videoDetails.title, url: query };
           state.queue.push(song);
           if (!state.current) {
             await playNextInGuild(message.guild.id, message.channel);
