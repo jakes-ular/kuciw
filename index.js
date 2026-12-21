@@ -3,7 +3,13 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
-const ytdl = require('@distube/ytdl-core');
+let ytdlPromise = null;
+async function getYtdl() {
+  if (!ytdlPromise) {
+    ytdlPromise = import('@distube/ytdl-core').then((m) => m.default || m);
+  }
+  return ytdlPromise;
+}
 const yts = require('yt-search');
 const {
   joinVoiceChannel,
@@ -222,6 +228,7 @@ async function playNextInGuild(guildId, textChannel) {
   }
   state.current = next;
   try {
+    const ytdl = await getYtdl();
     const stream = ytdl(next.url, { filter: 'audioonly', quality: 'highestaudio', highWaterMark: 1 << 25 });
     const resource = createAudioResource(stream);
     state.player.play(resource);
@@ -357,6 +364,7 @@ client.on('messageCreate', async (message) => {
 
       if (/^https?:\/\//i.test(query)) {
         try {
+          const ytdl = await getYtdl();
           const info = await ytdl.getBasicInfo(query);
           const song = { title: info.videoDetails.title, url: query };
           state.queue.push(song);
