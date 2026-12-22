@@ -195,6 +195,10 @@
         <svg viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
         Panel Trading
       </button>
+      <button class="tab-btn" onclick="switchTab('pageMemberCounter', this)">
+        <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Member Counter
+      </button>
 
       <div style="border-top:1px solid #27272a;margin-top:8px;padding-top:12px;font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;padding-left:12px;letter-spacing:0.6px;">Admin & Sistem</div>
       <button class="tab-btn" onclick="switchTab('pageRole', this)">
@@ -636,6 +640,50 @@
       <div id="tradingResult" class="msg"></div>
     </div>
 
+    <div id="pageMemberCounter" class="card tab-page">
+      <h2>Live Member Counter & Target (Voice Channel Terkunci)</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:#09090b;border:1px solid #27272a;border-radius:10px;margin-bottom:14px;">
+        <div>
+          <div style="font-size:12px;color:#a1a1aa;">Total Member Saat Ini</div>
+          <div id="mcCurrentDisplay" style="font-size:20px;font-weight:700;">0 / 100</div>
+        </div>
+        <button type="button" class="btn-sec" style="width:auto;margin:0;" onclick="createCounterChannels()">+ Buat Otomatis 2 VC Terkunci</button>
+      </div>
+
+      <div class="check-row">
+        <input type="checkbox" id="mcEnabled" />
+        <label for="mcEnabled" style="margin:0;">Aktifkan Auto-Update Live di Voice Channel</label>
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="mcMemberChannel">Voice Channel Jumlah Member</label>
+          <select id="mcMemberChannel"></select>
+        </div>
+        <div>
+          <label for="mcTargetChannel">Voice Channel Target Member</label>
+          <select id="mcTargetChannel"></select>
+        </div>
+      </div>
+
+      <label for="mcTargetCount">Target Member</label>
+      <input type="number" id="mcTargetCount" value="100" min="1" />
+
+      <div class="row">
+        <div>
+          <label for="mcMemberFormat">Format Nama VC Member (pakai {count})</label>
+          <input type="text" id="mcMemberFormat" value="Members: {count}" />
+        </div>
+        <div>
+          <label for="mcTargetFormat">Format Nama VC Target (pakai {target} / {count})</label>
+          <input type="text" id="mcTargetFormat" value="Target: {target}" />
+        </div>
+      </div>
+
+      <button class="primary" onclick="saveMemberCounter()">Simpan & Update Voice Channel</button>
+      <div id="mcResult" class="msg"></div>
+    </div>
+
     <div id="pageRole" class="card tab-page">
       <h2>Kelola Role Member</h2>
       <label for="roleMemberSelect">Pilih Member</label>
@@ -987,6 +1035,35 @@
         uploadedTradingItemData = e.target.result;
       };
       reader.readAsDataURL(file);
+    }
+
+    async function saveMemberCounter() {
+      const res = await fetch('/api/member-counter/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: document.getElementById('mcEnabled').checked,
+          memberChannelId: document.getElementById('mcMemberChannel').value,
+          targetChannelId: document.getElementById('mcTargetChannel').value,
+          targetCount: document.getElementById('mcTargetCount').value,
+          memberFormat: document.getElementById('mcMemberFormat').value.trim(),
+          targetFormat: document.getElementById('mcTargetFormat').value.trim(),
+        }),
+      });
+      const el = document.getElementById('mcResult');
+      el.style.color = res.ok ? '#3fb950' : '#f85149';
+      el.textContent = res.ok ? 'Pengaturan Member Counter disimpan & VC diupdate!' : 'Gagal menyimpan.';
+      if (res.ok) refreshStatus();
+      setTimeout(() => (el.textContent = ''), 2500);
+    }
+
+    async function createCounterChannels() {
+      const res = await fetch('/api/member-counter/create-channels', { method: 'POST' });
+      const el = document.getElementById('mcResult');
+      el.style.color = res.ok ? '#3fb950' : '#f85149';
+      el.textContent = res.ok ? '2 Voice Channel terkunci berhasil dibuat!' : 'Gagal membuat VC.';
+      if (res.ok) refreshStatus();
+      setTimeout(() => (el.textContent = ''), 3000);
     }
 
     async function addTradingItem() {
@@ -1496,6 +1573,32 @@
           ticketAdminEl.innerHTML = roleOpts;
           if (currentTicketAdmin) ticketAdminEl.value = currentTicketAdmin;
           else if (data.ticketAdminRoleId) ticketAdminEl.value = data.ticketAdminRoleId;
+        }
+
+        const vcOpts =
+          '<option value="">-- Tidak dipilih --</option>' +
+          (data.voiceChannels || []).map((v) => `<option value="${v.id}">${v.name}</option>`).join('');
+        ['mcMemberChannel', 'mcTargetChannel'].forEach((id) => {
+          const el = document.getElementById(id);
+          const cur = el.value;
+          if (el.options.length !== (data.voiceChannels || []).length + 1) {
+            el.innerHTML = vcOpts;
+            if (cur) el.value = cur;
+          }
+        });
+
+        if (data.memberCounter) {
+          const mc = data.memberCounter;
+          document.getElementById('mcCurrentDisplay').textContent = `${data.totalMemberCount || 0} / ${mc.targetCount || 100}`;
+          if (!document.getElementById('mcTargetCount').dataset.loaded) {
+            document.getElementById('mcEnabled').checked = Boolean(mc.enabled);
+            if (mc.memberChannelId) document.getElementById('mcMemberChannel').value = mc.memberChannelId;
+            if (mc.targetChannelId) document.getElementById('mcTargetChannel').value = mc.targetChannelId;
+            document.getElementById('mcTargetCount').value = mc.targetCount || 100;
+            document.getElementById('mcMemberFormat').value = mc.memberFormat || 'Members: {count}';
+            document.getElementById('mcTargetFormat').value = mc.targetFormat || 'Target: {target}';
+            document.getElementById('mcTargetCount').dataset.loaded = '1';
+          }
         }
 
         if (data.viewCmd && !document.getElementById('viewCmdInput').dataset.loaded) {

@@ -46,6 +46,14 @@ function loadConfig() {
         submissions: [],
         tradingItems: [],
         tradingPosts: [],
+        memberCounter: {
+          enabled: false,
+          memberChannelId: null,
+          targetChannelId: null,
+          targetCount: 100,
+          memberFormat: 'Members: {count}',
+          targetFormat: 'Target: {target}',
+        },
         ...parsed,
         giveaways,
       };
@@ -223,13 +231,51 @@ async function syncSlashCommands() {
   }
 }
 
+async function updateMemberCounterChannels(guild) {
+  const mc = botConfig.memberCounter;
+  if (!mc || !mc.enabled || !guild) return;
+
+  const count = guild.memberCount;
+  const target = Number(mc.targetCount) || 100;
+  const memberName = (mc.memberFormat || 'Members: {count}')
+    .replace(/\{count\}/g, count)
+    .replace(/\{target\}/g, target);
+  const targetName = (mc.targetFormat || 'Target: {target}')
+    .replace(/\{count\}/g, count)
+    .replace(/\{target\}/g, target);
+
+  if (mc.memberChannelId) {
+    const ch = await guild.channels.fetch(mc.memberChannelId).catch(() => null);
+    if (ch && ch.name !== memberName) {
+      await ch.setName(memberName).catch(() => {});
+    }
+  }
+  if (mc.targetChannelId) {
+    const ch = await guild.channels.fetch(mc.targetChannelId).catch(() => null);
+    if (ch && ch.name !== targetName) {
+      await ch.setName(targetName).catch(() => {});
+    }
+  }
+}
+
 client.once('clientReady', async () => {
   console.log(`Bot online sebagai ${client.user.tag}`);
   addLog('SYSTEM', `Bot online sebagai ${client.user.tag}`);
   for (const guild of client.guilds.cache.values()) {
     await guild.members.fetch().catch(() => {});
+    await updateMemberCounterChannels(guild);
   }
   await syncSlashCommands();
+});
+
+client.on('guildMemberAdd', async (member) => {
+  addLog('MEMBER', `${member.user.tag} bergabung ke server (Total: ${member.guild.memberCount})`);
+  await updateMemberCounterChannels(member.guild);
+});
+
+client.on('guildMemberRemove', async (member) => {
+  addLog('MEMBER', `${member.user.tag} keluar dari server (Total: ${member.guild.memberCount})`);
+  await updateMemberCounterChannels(member.guild);
 });
 
 client.on('messageCreate', async (message) => {
@@ -1039,14 +1085,23 @@ app.get('/api/status', requireAdmin, (req, res) => {
   }
 
   const channels = [];
+  const voiceChannels = [];
   const roles = [];
   const members = [];
+  let totalMemberCount = 0;
   client.guilds.cache.forEach((guild) => {
+    totalMemberCount = guild.memberCount;
     guild.channels.cache.forEach((ch) => {
       if (ch.isTextBased() && !ch.isThread()) {
         channels.push({
           id: ch.id,
           name: `${guild.name} / #${ch.name}`,
+        });
+      }
+      if (ch.type === ChannelType.GuildVoice) {
+        voiceChannels.push({
+          id: ch.id,
+          name: `${guild.name} / 🔊 ${ch.name}`,
         });
       }
     });
@@ -1101,6 +1156,9 @@ app.get('/api/status', requireAdmin, (req, res) => {
     tag: client.user.tag,
     currentUser,
     channels,
+    voiceChannels,
+    totalMemberCount,
+    memberCounter: botConfig.memberCounter || {},
     roles,
     members,
     ticketAdminRoleId: botConfig.ticketAdminRoleId,
@@ -1616,6 +1674,73 @@ app.post('/api/role/assign', async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: `Gagal ubah role (pastikan posisi role bot lebih tinggi): ${err.message}` });
+  }
+});
+
+// API: Simpan pengaturan Member Counter & Target Voice Channel
+app.post('/api/member-counter/settings', requireAdmin, async (req, res) => {
+  const { enabled, memberChannelId, targetChannelId, targetCount, memberFormat, targetFormat } = req.body;
+  botConfig.memberCounter = {
+    enabled: Boolean(enabled),
+    memberChannelId: memberChannelId || null,
+    targetChannelId: targetChannelId || null,
+    targetCount: Math.max(1, Number(targetCount) || 100),
+    memberFormat: (memberFormat || 'Members: {count}').trim(),
+    targetFormat: (targetFormat || 'Target: {target}').trim(),
+  };
+  saveConfig(botConfig);
+  for (const guild of client.guilds.cache.values()) {
+    await updateMemberCounterChannels(guild);
+  }
+  addLog('COUNTER', `Update Member Counter (Target: ${botConfig.memberCounter.targetCount})`);
+  res.json({ ok: true, memberCounter: botConfig.memberCounter });
+});
+
+// API: Buat otomatis 2 Voice Channel terkunci untuk Member & Target
+app.post('/api/member-counter/create-channels', requireAdmin, async (req, res) => {
+  try {
+    const guild = client.guilds.cache.first();
+    if (!guild) return res.status(404).json({ error: 'Server tidak ditemukan.' });
+
+    const mc = botConfig.memberCounter || { targetCount: 100, memberFormat: 'Members: {count}', targetFormat: 'Target: {target}' };
+    const count = guild.memberCount;
+    const target = Number(mc.targetCount) || 100;
+
+    const lockedPerms = [
+      {
+        id: guild.roles.everyone.id,
+        deny: [PermissionFlagsBits.Connect],
+        allow: [PermissionFlagsBits.ViewChannel],
+      },
+      {
+        id: client.user.id,
+        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.Connect],
+      },
+    ];
+
+    const memberVc = await guild.channels.create({
+      name: (mc.memberFormat || 'Members: {count}').replace(/\{count\}/g, count).replace(/\{target\}/g, target),
+      type: ChannelType.GuildVoice,
+      permissionOverwrites: lockedPerms,
+    });
+
+    const targetVc = await guild.channels.create({
+      name: (mc.targetFormat || 'Target: {target}').replace(/\{count\}/g, count).replace(/\{target\}/g, target),
+      type: ChannelType.GuildVoice,
+      permissionOverwrites: lockedPerms,
+    });
+
+    botConfig.memberCounter = {
+      ...mc,
+      enabled: true,
+      memberChannelId: memberVc.id,
+      targetChannelId: targetVc.id,
+    };
+    saveConfig(botConfig);
+    addLog('COUNTER', 'Membuat 2 Voice Channel Member & Target terkunci');
+    res.json({ ok: true, memberCounter: botConfig.memberCounter });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
