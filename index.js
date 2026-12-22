@@ -54,6 +54,11 @@ function loadConfig() {
           memberFormat: 'Members: {count}',
           targetFormat: 'Target: {target}',
         },
+        translateSettings: {
+          welcomeEnabled: true,
+          panelChannelId: null,
+        },
+        userLanguages: {},
         ...parsed,
         giveaways,
       };
@@ -220,6 +225,36 @@ function addLog(source, message) {
   if (recentLogs.length > 50) recentLogs.pop();
 }
 
+async function translateText(text, targetLang) {
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(text)}`;
+  const res = await fetch(url);
+  const data = await res.json();
+  if (!Array.isArray(data) || !Array.isArray(data[0])) return text;
+  return data[0].map((seg) => seg[0]).join('');
+}
+
+function buildLanguageMenuPayload() {
+  const embed = new EmbedBuilder()
+    .setTitle('🌐 Pilih Bahasa / Auto-Translate')
+    .setDescription('Pilih bahasa kamu di bawah ini. Terjemahan hanya dikirim secara privat ke kamu (tidak terlihat oleh orang lain).\n\nKamu juga bisa **Klik Kanan pesan apapun → Apps → Translate** untuk menerjemahkan pesan langsung di channel.')
+    .setColor('#5865f2');
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId('select_user_lang')
+    .setPlaceholder('Pilih bahasa terjemahan...')
+    .addOptions([
+      { label: '🇮🇩 Bahasa Indonesia', value: 'id' },
+      { label: '🇬🇧 English', value: 'en' },
+      { label: '🇲🇾 Bahasa Melayu', value: 'ms' },
+      { label: '🇯🇵 日本語 (Japanese)', value: 'ja' },
+      { label: '🇰🇷 한국어 (Korean)', value: 'ko' },
+      { label: '🇨🇳 中文 (Chinese)', value: 'zh-CN' },
+      { label: '🇪🇸 Español (Spanish)', value: 'es' },
+      { label: '🇸🇦 العربية (Arabic)', value: 'ar' },
+      { label: '❌ Matikan Auto-Translate', value: 'off' },
+    ]);
+  return { embeds: [embed], components: [new ActionRowBuilder().addComponents(menu)] };
+}
+
 async function syncSlashCommands() {
   const raw = (botConfig.viewCmd || '/1').replace(/^\//, '').toLowerCase().replace(/[^a-z0-9_-]/g, '') || '1';
   for (const guild of client.guilds.cache.values()) {
@@ -227,6 +262,7 @@ async function syncSlashCommands() {
       { name: 'giveaway', description: 'Buka menu giveaway (privat)' },
       { name: 'trading', description: 'Buka Trading Hub (privat)' },
       { name: raw, description: 'Buka Bot Control Panel (privat)' },
+      { name: 'Translate', type: 3 },
     ]).catch(() => {});
   }
 }
@@ -271,6 +307,9 @@ client.once('clientReady', async () => {
 client.on('guildMemberAdd', async (member) => {
   addLog('MEMBER', `${member.user.tag} bergabung ke server (Total: ${member.guild.memberCount})`);
   await updateMemberCounterChannels(member.guild);
+  if (botConfig.translateSettings && botConfig.translateSettings.welcomeEnabled && !member.user.bot) {
+    await member.user.send(buildLanguageMenuPayload()).catch(() => {});
+  }
 });
 
 client.on('guildMemberRemove', async (member) => {
@@ -305,6 +344,22 @@ client.on('messageCreate', async (message) => {
     await message.reply({ embeds: [dmEmbed], components: [dmRow] }).catch(() => {});
     return;
   }
+
+    const userLangs = botConfig.userLanguages || {};
+    const activeSubs = Object.entries(userLangs).filter(([uid, lang]) => uid !== message.author.id && lang && lang !== 'off');
+    if (activeSubs.length > 0 && message.content && !message.content.startsWith('!')) {
+      for (const [uid, lang] of activeSubs) {
+        try {
+          const translated = await translateText(message.content, lang);
+          if (translated && translated.toLowerCase() !== message.content.toLowerCase()) {
+            const u = await client.users.fetch(uid).catch(() => null);
+            if (u) {
+              await u.send(`🌐 **#${message.channel.name} | ${message.author.username} (${lang}):**\n${translated}`).catch(() => {});
+            }
+          }
+        } catch (_) {}
+      }
+    }
 
   const content = message.content.trim().toLowerCase();
   if (content === '!ping') {
@@ -402,6 +457,25 @@ client.on('interactionCreate', async (interaction) => {
     return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
   }
 
+  if (interaction.isMessageContextMenuCommand() && interaction.commandName === 'Translate') {
+    const targetMsg = interaction.targetMessage;
+    const text = targetMsg.content || (targetMsg.embeds[0] && targetMsg.embeds[0].description) || '';
+    if (!text) return interaction.reply({ content: 'Tidak ada teks untuk diterjemahkan.', ephemeral: true });
+    const lang = (botConfig.userLanguages && botConfig.userLanguages[interaction.user.id]) || 'id';
+    if (lang === 'off') {
+      return interaction.reply({ content: 'Auto-Translate kamu sedang nonaktif. Pilih bahasa dulu di panel bahasa.', ephemeral: true });
+    }
+    try {
+      const translated = await translateText(text, lang);
+      return interaction.reply({
+        content: `🌐 **Terjemahan (${lang}):**\n${translated}`,
+        ephemeral: true,
+      });
+    } catch (err) {
+      return interaction.reply({ content: `Gagal menerjemahkan: ${err.message}`, ephemeral: true });
+    }
+  }
+
   if (interaction.isChatInputCommand() && interaction.commandName === 'trading') {
     const embed = new EmbedBuilder()
       .setTitle('🛒 Trading Hub')
@@ -432,6 +506,22 @@ client.on('interactionCreate', async (interaction) => {
       new ButtonBuilder().setCustomId('btn_gw_cmd_reroll').setLabel('Reroll Pemenang').setStyle(ButtonStyle.Secondary)
     );
     return interaction.reply({ embeds: [embed], components: [row], ephemeral: true });
+  }
+
+  if (interaction.isStringSelectMenu() && interaction.customId === 'select_user_lang') {
+    const lang = interaction.values[0];
+    if (!botConfig.userLanguages) botConfig.userLanguages = {};
+    if (lang === 'off') {
+      delete botConfig.userLanguages[interaction.user.id];
+      saveConfig(botConfig);
+      return interaction.reply({ content: '❌ Auto-Translate dimatikan untuk akun kamu.', ephemeral: true });
+    }
+    botConfig.userLanguages[interaction.user.id] = lang;
+    saveConfig(botConfig);
+    return interaction.reply({
+      content: `✅ Bahasa kamu diatur ke **${lang}**. Pesan baru akan diterjemahkan secara privat untuk kamu (atau klik kanan pesan → **Apps → Translate**).`,
+      ephemeral: true,
+    });
   }
 
   if (interaction.isStringSelectMenu() && interaction.customId === 'select_trade_item') {
@@ -1742,6 +1832,29 @@ app.post('/api/member-counter/create-channels', requireAdmin, async (req, res) =
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// API: Kirim Panel Pilih Bahasa (Auto-Translate) ke channel & simpan setting welcome
+app.post('/api/translate/panel', requireAdmin, async (req, res) => {
+  const { channelId, welcomeEnabled } = req.body;
+  botConfig.translateSettings = {
+    welcomeEnabled: Boolean(welcomeEnabled),
+    panelChannelId: channelId || null,
+  };
+  saveConfig(botConfig);
+
+  if (channelId) {
+    try {
+      const ch = await client.channels.fetch(channelId);
+      if (ch && ch.isTextBased()) {
+        await ch.send(buildLanguageMenuPayload());
+        addLog('TRANSLATE', `Kirim Panel Bahasa ke #${ch.name}`);
+      }
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+  res.json({ ok: true });
 });
 
 // API: Hapus DM dari Inbox (satu atau semua)

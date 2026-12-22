@@ -199,6 +199,10 @@
         <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         Member Counter
       </button>
+      <button class="tab-btn" onclick="switchTab('pageTranslate', this)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        Auto Translate
+      </button>
 
       <div style="border-top:1px solid #27272a;margin-top:8px;padding-top:12px;font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;padding-left:12px;letter-spacing:0.6px;">Admin & Sistem</div>
       <button class="tab-btn" onclick="switchTab('pageRole', this)">
@@ -640,6 +644,19 @@
       <div id="tradingResult" class="msg"></div>
     </div>
 
+    <div id="pageTranslate" class="card tab-page">
+      <h2>Auto-Translate & Panel Bahasa</h2>
+      <div class="check-row">
+        <input type="checkbox" id="trWelcomeEnabled" checked />
+        <label for="trWelcomeEnabled" style="margin:0;">Otomatis kirim pilihan bahasa (DM) saat member baru join server</label>
+      </div>
+      <label for="trChannelSelect">Pasang Panel Pilih Bahasa di Channel (opsional)</label>
+      <input type="text" id="trChannelSearch" placeholder="Cari nama channel..." oninput="filterChannels('trChannelSearch', 'trChannelSelect')" style="margin-bottom:6px;" />
+      <select id="trChannelSelect"></select>
+      <button class="primary" onclick="saveTranslatePanel()">Simpan & Kirim Panel Bahasa</button>
+      <div id="trResult" class="msg"></div>
+    </div>
+
     <div id="pageMemberCounter" class="card tab-page">
       <h2>Live Member Counter & Target (Voice Channel Terkunci)</h2>
       <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:#09090b;border:1px solid #27272a;border-radius:10px;margin-bottom:14px;">
@@ -1035,6 +1052,21 @@
         uploadedTradingItemData = e.target.result;
       };
       reader.readAsDataURL(file);
+    }
+
+    async function saveTranslatePanel() {
+      const channelId = document.getElementById('trChannelSelect').value;
+      const welcomeEnabled = document.getElementById('trWelcomeEnabled').checked;
+      const res = await fetch('/api/translate/panel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channelId, welcomeEnabled }),
+      });
+      const el = document.getElementById('trResult');
+      el.style.color = res.ok ? '#3fb950' : '#f85149';
+      el.textContent = res.ok ? 'Pengaturan & Panel Bahasa berhasil dikirim!' : 'Gagal menyimpan.';
+      if (res.ok) refreshStatus();
+      setTimeout(() => (el.textContent = ''), 2500);
     }
 
     async function saveMemberCounter() {
@@ -1526,6 +1558,7 @@
           ['plainChannelSelect', 'plainChannelSearch'],
           ['ticketChannel', 'ticketChannelSearch'],
           ['tradingChannelSelect', 'tradingChannelSearch'],
+          ['trChannelSelect', 'trChannelSearch'],
           ['gwChannelSelect', 'gwChannelSearch'],
         ].forEach(([id, searchId]) => {
           const el = document.getElementById(id);
