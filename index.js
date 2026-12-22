@@ -247,13 +247,13 @@ async function updateMemberCounterChannels(guild) {
   if (mc.memberChannelId) {
     const ch = await guild.channels.fetch(mc.memberChannelId).catch(() => null);
     if (ch && ch.name !== memberName) {
-      await ch.setName(memberName).catch(() => {});
+      await ch.setName(memberName).catch((e) => addLog('COUNTER ERR', `VC Member: ${e.message}`));
     }
   }
   if (mc.targetChannelId) {
     const ch = await guild.channels.fetch(mc.targetChannelId).catch(() => null);
     if (ch && ch.name !== targetName) {
-      await ch.setName(targetName).catch(() => {});
+      await ch.setName(targetName).catch((e) => addLog('COUNTER ERR', `VC Target: ${e.message}`));
     }
   }
 }
